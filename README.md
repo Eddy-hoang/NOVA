@@ -118,3 +118,4 @@ flowchart LR
 - [05. ESP32-S3, FreeRTOS & Giao thức IoT](docs/06-guides-vi/05-embedded-esp32-va-iot-protocols.md)
 - [06. React, TypeScript, Flutter, PostgreSQL, Docker & 3D](docs/06-guides-vi/06-frontend-mobile-infra-va-3d.md)
 - [07. Academic Research & Benchmark Methodology](docs/07-research/academic-research-guide.md)
+"# NOVA" 

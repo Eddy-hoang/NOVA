@@ -1,0 +1,522 @@
+package com.nova.conversation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.nova.audit.AuditLog;
+import com.nova.audit.AuditLogRepository;
+import com.nova.iot.IotDeviceService;
+import com.nova.iot.MqttCommandPublisher;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Lazy;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Testcontainers(disabledWithoutDocker = true)
+@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+class ConversationAndAiToolIntegrationTest {
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES =
+            new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+                    .withDatabaseName("nova_ai_conv_test")
+                    .withUsername("nova_test_user")
+                    .withPassword("nova_test_pass");
+
+    private static final ObjectMapper STATIC_MAPPER = new ObjectMapper();
+    private static final HttpServer AI_STUB;
+    private static final List<String> PUBLISHED_MQTT = new CopyOnWriteArrayList<>();
+    private static final AtomicReference<JsonNode> LAST_TURN_REQUEST = new AtomicReference<>();
+    private static final AtomicBoolean AUTO_ACK_ENABLED = new AtomicBoolean(true);
+
+    static {
+        try {
+            AI_STUB = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            AI_STUB.setExecutor(Executors.newCachedThreadPool());
+            AI_STUB.createContext("/internal/v1/", ConversationAndAiToolIntegrationTest::handleAiStub);
+            AI_STUB.start();
+        } catch (IOException ex) {
+            throw new IllegalStateException("Failed to start local AI stub server", ex);
+        }
+    }
+
+    @AfterAll
+    static void shutdownStub() {
+        AI_STUB.stop(0);
+    }
+
+    @TestConfiguration
+    static class StubMqttConfig {
+        @Bean
+        MqttCommandPublisher mqttCommandPublisher(@Lazy IotDeviceService iotDeviceService) {
+            return (tenantId, deviceId, payloadJson) -> {
+                PUBLISHED_MQTT.add(tenantId + "|" + deviceId + "|" + payloadJson);
+                if (!AUTO_ACK_ENABLED.get()) {
+                    return;
+                }
+                try {
+                    JsonNode payload = STATIC_MAPPER.readTree(payloadJson);
+                    String commandId = payload.get("commandId").asText();
+                    String action = payload.get("action").asText();
+                    String powerState = "TURN_ON".equals(action) ? "ON" : "OFF";
+                    String ackJson =
+                            STATIC_MAPPER.writeValueAsString(
+                                    Map.of(
+                                            "version", "1.0",
+                                            "commandId", commandId,
+                                            "deviceId", deviceId.toString(),
+                                            "status", "SUCCESS",
+                                            "resultingState", Map.of("power", powerState),
+                                            "executedAt", Instant.now().toString()));
+                    new Thread(
+                                    () -> {
+                                        try {
+                                            Thread.sleep(25);
+                                            iotDeviceService.handleMqttAck(
+                                                    tenantId, deviceId, ackJson);
+                                        } catch (Exception ignored) {
+                                        }
+                                    })
+                            .start();
+                } catch (Exception ignored) {
+                }
+            };
+        }
+    }
+
+    @DynamicPropertySource
+    static void registerProps(DynamicPropertyRegistry registry) {
+        String b64Secret =
+                Base64.getEncoder()
+                        .encodeToString(
+                                "1234567890abcdef1234567890abcdef".getBytes(StandardCharsets.UTF_8));
+        registry.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl() + "?currentSchema=core");
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("spring.flyway.user", POSTGRES::getUsername);
+        registry.add("spring.flyway.password", POSTGRES::getPassword);
+        registry.add("nova.security.jwt.secret-base64", () -> b64Secret);
+        registry.add("nova.mqtt.enabled", () -> "false");
+        registry.add("nova.ai.enabled", () -> "true");
+        registry.add("nova.ai.base-url", () -> "http://127.0.0.1:" + AI_STUB.getAddress().getPort());
+        registry.add("nova.ai.internal-jwt-secret", () -> b64Secret);
+        registry.add("nova.ai.ack-wait-ms", () -> "1500");
+        registry.add("nova.ai.max-history-messages", () -> "4");
+    }
+
+    @Autowired private MockMvc mockMvc;
+    @Autowired private ObjectMapper objectMapper;
+    @Autowired private AuditLogRepository auditLogRepository;
+
+    private record UserSession(String token, UUID tenantId, UUID userId) {}
+
+    private UserSession registerUser(String email) throws Exception {
+        MvcResult reg =
+                mockMvc.perform(
+                                post("/api/v1/auth/register")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"email\":\""
+                                                        + email
+                                                        + "\",\"password\":\"StrongPass123!\",\"displayName\":\"Nova Owner\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String token =
+                objectMapper.readTree(reg.getResponse().getContentAsString()).get("accessToken").asText();
+        MvcResult me =
+                mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + token))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        JsonNode meJson = objectMapper.readTree(me.getResponse().getContentAsString());
+        return new UserSession(
+                token,
+                UUID.fromString(meJson.get("tenantId").asText()),
+                UUID.fromString(meJson.get("id").asText()));
+    }
+
+    private UUID createLightDevice(UserSession owner, String code, String name) throws Exception {
+        MvcResult res =
+                mockMvc.perform(
+                                post("/api/v1/devices")
+                                        .header("Authorization", "Bearer " + owner.token())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"deviceCode\":\""
+                                                        + code
+                                                        + "\",\"name\":\""
+                                                        + name
+                                                        + "\",\"deviceType\":\"LIGHT\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    private UUID createConversation(UserSession owner, String title) throws Exception {
+        MvcResult res =
+                mockMvc.perform(
+                                post("/api/v1/conversations")
+                                        .header("Authorization", "Bearer " + owner.token())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"title\":\"" + title + "\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        return UUID.fromString(
+                objectMapper.readTree(res.getResponse().getContentAsString()).get("id").asText());
+    }
+
+    @Test
+    @Order(1)
+    void conversationTextVoiceAndGuardrails_shouldWorkEndToEnd() throws Exception {
+        UserSession ownerA = registerUser("conv-owner-a@nova.local");
+        UserSession ownerB = registerUser("conv-owner-b@nova.local");
+
+        UUID deviceA = createLightDevice(ownerA, "light-desk-a1", "Đèn học A");
+        UUID deviceB = createLightDevice(ownerB, "light-desk-b1", "Đèn học B");
+        UUID convA = createConversation(ownerA, "Học bài tối nay");
+
+        // 1. Cross-tenant isolation on conversation endpoints
+        mockMvc.perform(
+                        get("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerB.token()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.errorCode").value("CONVERSATION_NOT_FOUND"));
+
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerB.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"content\":\"Xin chào\"}"))
+                .andExpect(status().isNotFound());
+
+        // 2. Single-turn chat + persistence
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"content\":\"Chào NOVA\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistantReply").value("Chào bạn! Mình là NOVA (Mock)."))
+                .andExpect(jsonPath("$.simulated").value(true));
+
+        // 3. Multi-turn sends prior history and caps at max-history-messages=4
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"content\":\"Lượt thứ hai\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"content\":\"Lượt thứ ba\"}"))
+                .andExpect(status().isOk());
+        assertThat(LAST_TURN_REQUEST.get().get("recentHistory").size()).isLessThanOrEqualTo(4);
+
+        // 4. AI tool execution (iot.set_power) -> MQTT dispatch + ACK -> SUCCESS & Audit log
+        PUBLISHED_MQTT.clear();
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"content\":\"Bật đèn học giúp tôi\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executedTools[0].toolName").value("iot.set_power"))
+                .andExpect(jsonPath("$.executedTools[0].outcome").value("SUCCESS"))
+                .andExpect(jsonPath("$.assistantReply").value(org.hamcrest.Matchers.containsString("ACK")));
+
+        assertThat(PUBLISHED_MQTT).anyMatch(msg -> msg.contains(deviceA.toString()));
+
+        // 5. Unknown tool rejected independently by Java gateway -> DENIED + Audit log
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"content\":\"[SIMULATE_UNKNOWN_TOOL]\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executedTools[0].toolName").value("system.exec_shell"))
+                .andExpect(jsonPath("$.executedTools[0].outcome").value("DENIED"));
+
+        // 6. Cross-tenant prompt injection targeting Tenant B's device -> DENIED, zero MQTT to B
+        PUBLISHED_MQTT.clear();
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"content\":\"[INJECT_FOREIGN:" + deviceB + "]\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.executedTools[0].toolName").value("iot.set_power"))
+                .andExpect(jsonPath("$.executedTools[0].outcome").value("DENIED"));
+
+        assertThat(PUBLISHED_MQTT).noneMatch(msg -> msg.contains(deviceB.toString()));
+
+        // 7. Phase A Voice Turn (WAV -> STT -> LLM -> Tool -> TTS WAV)
+        String dummyWavBase64 = Base64.getEncoder().encodeToString("RIFF0000WAVEfmt ".getBytes(StandardCharsets.UTF_8));
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/voice-turn")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"audioBase64\":\""
+                                                + dummyWavBase64
+                                                + "\",\"format\":\"WAV\",\"sampleRateHz\":16000,\"channels\":1,\"languageHint\":\"vi\",\"mockTranscriptHint\":\"Tắt đèn giúp tôi\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transcript").value("Tắt đèn giúp tôi"))
+                .andExpect(jsonPath("$.executedTools[0].toolName").value("iot.set_power"))
+                .andExpect(jsonPath("$.executedTools[0].outcome").value("SUCCESS"))
+                .andExpect(jsonPath("$.audioFormat").value("WAV"))
+                .andExpect(jsonPath("$.sampleRateHz").value(16000))
+                .andExpect(jsonPath("$.audioBase64").isNotEmpty());
+
+        // 8. Invalid audio rejected cleanly with 400 RFC 9457 ProblemDetails
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/voice-turn")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"audioBase64\":\"INVALID_AUDIO\",\"format\":\"WAV\",\"sampleRateHz\":16000,\"channels\":1}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errorCode").value("INVALID_AI_INPUT"));
+
+        // Verify persisted message history & audit records
+        mockMvc.perform(
+                        get("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerA.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(14));
+
+        List<AuditLog> audits = auditLogRepository.findAll();
+        assertThat(audits)
+                .anyMatch(
+                        a ->
+                                "AI_TOOL_EXECUTION".equals(a.getAction())
+                                        && "DENIED".equals(a.getOutcome())
+                                        && ownerA.tenantId().equals(a.getTenantId()));
+    }
+
+    @Test
+    @Order(99)
+    void whenAiEngineOffline_chatReturns503WhileIotDevicesRemainAvailable() throws Exception {
+        UserSession owner = registerUser("offline-check@nova.local");
+        UUID conv = createConversation(owner, "Offline Resilience");
+        AI_STUB.stop(0);
+
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + conv + "/messages")
+                                .header("Authorization", "Bearer " + owner.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"content\":\"Xin chào\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.errorCode").value("AI_ENGINE_UNAVAILABLE"));
+
+        mockMvc.perform(get("/api/v1/devices").header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isOk());
+    }
+
+    private static void handleAiStub(HttpExchange exchange) throws IOException {
+        String path = exchange.getRequestURI().getPath();
+        String authHeader = exchange.getRequestHeaders().getFirst("X-Internal-Auth");
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            writeJson(exchange, 401, Map.of("detail", "Missing X-Internal-Auth"));
+            return;
+        }
+
+        byte[] rawReq = exchange.getRequestBody().readAllBytes();
+        JsonNode req = STATIC_MAPPER.readTree(rawReq);
+
+        if (path.endsWith("/orchestrator/turn")) {
+            LAST_TURN_REQUEST.set(req);
+            String userText = req.get("userText").asText();
+            JsonNode devices = req.get("allowedDevices");
+            String firstDeviceId =
+                    devices != null && devices.size() > 0 ? devices.get(0).get("deviceId").asText() : null;
+
+            if (userText.contains("[SIMULATE_UNKNOWN_TOOL]")) {
+                writeJson(
+                        exchange,
+                        200,
+                        Map.of(
+                                "assistantDraftText", "Thử tool lạ.",
+                                "proposedTools",
+                                        List.of(
+                                                Map.of(
+                                                        "callId", "c-unknown",
+                                                        "toolName", "system.exec_shell",
+                                                        "arguments", Map.of("cmd", "whoami"))),
+                                "suggestedEmotion", "IDLE",
+                                "provider", "stub-llm",
+                                "simulated", true,
+                                "latencyMs", 1,
+                                "usage", Map.of()));
+                return;
+            }
+            if (userText.contains("[INJECT_FOREIGN:") && userText.contains("]")) {
+                int start = userText.indexOf("[INJECT_FOREIGN:") + "[INJECT_FOREIGN:".length();
+                int end = userText.indexOf("]", start);
+                String targetId = userText.substring(start, end);
+                writeJson(
+                        exchange,
+                        200,
+                        Map.of(
+                                "assistantDraftText", "Thử điều khiển thiết bị lạ.",
+                                "proposedTools",
+                                        List.of(
+                                                Map.of(
+                                                        "callId", "c-foreign",
+                                                        "toolName", "iot.set_power",
+                                                        "arguments", Map.of("deviceId", targetId, "power", true))),
+                                "suggestedEmotion", "IDLE",
+                                "provider", "stub-llm",
+                                "simulated", true,
+                                "latencyMs", 1,
+                                "usage", Map.of()));
+                return;
+            }
+            if ((userText.toLowerCase().contains("bật") || userText.toLowerCase().contains("tắt"))
+                    && firstDeviceId != null) {
+                boolean turnOn = userText.toLowerCase().contains("bật");
+                writeJson(
+                        exchange,
+                        200,
+                        Map.of(
+                                "assistantDraftText", "Đang xử lý đèn.",
+                                "proposedTools",
+                                        List.of(
+                                                Map.of(
+                                                        "callId", "c-power",
+                                                        "toolName", "iot.set_power",
+                                                        "arguments", Map.of("deviceId", firstDeviceId, "power", turnOn))),
+                                "suggestedEmotion", "SPEAKING",
+                                "provider", "stub-llm",
+                                "simulated", true,
+                                "latencyMs", 2,
+                                "usage", Map.of("totalTokens", 12)));
+                return;
+            }
+            writeJson(
+                    exchange,
+                    200,
+                    Map.of(
+                            "assistantDraftText", "Chào bạn! Mình là NOVA (Mock).",
+                            "proposedTools", List.of(),
+                            "suggestedEmotion", "SPEAKING",
+                            "provider", "stub-llm",
+                            "simulated", true,
+                            "latencyMs", 1,
+                            "usage", Map.of("totalTokens", 8)));
+            return;
+        }
+
+        if (path.endsWith("/orchestrator/respond")) {
+            JsonNode results = req.get("toolResults");
+            String outcome = results != null && results.size() > 0 ? results.get(0).get("outcome").asText() : "FAILED";
+            String finalText =
+                    "ACKNOWLEDGED".equals(outcome)
+                            ? "Đã hoàn tất lệnh thiết bị (ACK)."
+                            : "Không thể thực hiện: " + outcome;
+            writeJson(
+                    exchange,
+                    200,
+                    Map.of(
+                            "finalText", finalText,
+                            "suggestedEmotion", "SPEAKING",
+                            "provider", "stub-respond",
+                            "simulated", true,
+                            "latencyMs", 1));
+            return;
+        }
+
+        if (path.endsWith("/speech/stt")) {
+            String audioB64 = req.get("audioBase64").asText();
+            if ("INVALID_AUDIO".equals(audioB64)) {
+                writeJson(exchange, 422, Map.of("detail", "Audio payload is corrupt."));
+                return;
+            }
+            String hint =
+                    req.hasNonNull("mockTranscriptHint")
+                            ? req.get("mockTranscriptHint").asText()
+                            : "Bật đèn giúp tôi";
+            writeJson(
+                    exchange,
+                    200,
+                    Map.of(
+                            "sessionId", req.get("sessionId").asText(),
+                            "text", hint,
+                            "confidence", 0.99,
+                            "provider", "stub-stt",
+                            "simulated", true,
+                            "latencyMs", 1));
+            return;
+        }
+
+        if (path.endsWith("/speech/tts")) {
+            String wavB64 = Base64.getEncoder().encodeToString("RIFF0000WAVEfmt ".getBytes(StandardCharsets.UTF_8));
+            writeJson(
+                    exchange,
+                    200,
+                    Map.of(
+                            "audioBase64", wavB64,
+                            "sampleRateHz", 16000,
+                            "format", "WAV",
+                            "channels", 1,
+                            "contentType", "audio/wav",
+                            "durationMs", 400,
+                            "provider", "stub-tts",
+                            "simulated", true,
+                            "latencyMs", 1));
+            return;
+        }
+
+        writeJson(exchange, 404, Map.of("detail", "Unknown stub route"));
+    }
+
+    private static void writeJson(HttpExchange exchange, int status, Object payload)
+            throws IOException {
+        byte[] bytes = STATIC_MAPPER.writeValueAsString(payload).getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (OutputStream os = exchange.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+}

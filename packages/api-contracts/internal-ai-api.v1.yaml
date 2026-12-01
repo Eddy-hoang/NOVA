@@ -125,6 +125,31 @@ paths:
         '504':
           $ref: '#/components/responses/GatewayTimeoutProblem'
 
+  /orchestrator/respond:
+    post:
+      tags: [Orchestrator]
+      operationId: synthesizeToolResponse
+      summary: Generate final user response strictly reflecting real Java tool execution outcomes
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrchestratorRespondRequest'
+      responses:
+        '200':
+          description: Final response generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrchestratorRespondResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
   /rag/documents:
     post:
       tags: [RAG]
@@ -340,6 +365,10 @@ components:
           maximum: 1
         provider:
           type: string
+        simulated:
+          type: boolean
+        latencyMs:
+          type: integer
 
     TtsRequest:
       type: object
@@ -369,7 +398,18 @@ components:
         format:
           type: string
           enum: [PCM_S16LE, WAV]
+        channels:
+          type: integer
+          default: 1
+        contentType:
+          type: string
         durationMs:
+          type: integer
+        provider:
+          type: string
+        simulated:
+          type: boolean
+        latencyMs:
           type: integer
 
     DeviceContextSummary:
@@ -386,6 +426,22 @@ components:
         currentState:
           type: object
           additionalProperties: true
+
+    RobotContextSummary:
+      type: object
+      required: [robotId, name, status]
+      properties:
+        robotId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        status:
+          type: string
+        volume:
+          type: integer
+        brightness:
+          type: integer
 
     ConversationTurnItem:
       type: object
@@ -406,6 +462,23 @@ components:
         toolName:
           type: string
         arguments:
+          type: object
+          additionalProperties: true
+
+    ExecutedToolResultItem:
+      type: object
+      required: [callId, toolName, outcome]
+      properties:
+        callId:
+          type: string
+        toolName:
+          type: string
+        outcome:
+          type: string
+          enum: [ACKNOWLEDGED, PENDING_ACK, DENIED, FAILED, TIMEOUT]
+        detail:
+          type: string
+        data:
           type: object
           additionalProperties: true
 
@@ -432,6 +505,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DeviceContextSummary'
+        allowedRobots:
+          type: array
+          items:
+            $ref: '#/components/schemas/RobotContextSummary'
         useRag:
           type: boolean
           default: false
@@ -448,10 +525,56 @@ components:
             $ref: '#/components/schemas/ProposedToolCall'
         suggestedEmotion:
           type: string
+        provider:
+          type: string
+        simulated:
+          type: boolean
+        latencyMs:
+          type: integer
+        usage:
+          type: object
+          additionalProperties: true
         citations:
           type: array
           items:
             $ref: '#/components/schemas/RagCitation'
+
+    OrchestratorRespondRequest:
+      type: object
+      required: [tenantId, userId, conversationId, userText, assistantDraftText, toolResults]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        userText:
+          type: string
+        assistantDraftText:
+          type: string
+        toolResults:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutedToolResultItem'
+
+    OrchestratorRespondResponse:
+      type: object
+      required: [finalText, suggestedEmotion, provider, simulated]
+      properties:
+        finalText:
+          type: string
+        suggestedEmotion:
+          type: string
+        provider:
+          type: string
+        simulated:
+          type: boolean
+        latencyMs:
+          type: integer
 
     RagIngestRequest:
       type: object

@@ -56,6 +56,16 @@ nova:
     broker-uri: tcp://${MQTT_BROKER_HOST:localhost}:${MQTT_BROKER_PORT:1883}
     username: ${MQTT_BACKEND_USERNAME:nova_backend_svc}
     password: ${MQTT_BACKEND_PASSWORD}
+  ai:
+    enabled: ${NOVA_AI_ENABLED:true}
+    base-url: ${INTERNAL_AI_BASE_URL:http://localhost:8000}
+    internal-jwt-secret: ${INTERNAL_SERVICE_JWT_SECRET:}
+    issuer: ${JWT_ISSUER:nova-aiot-backend}
+    connect-timeout-ms: ${NOVA_AI_CONNECT_TIMEOUT_MS:2000}
+    read-timeout-ms: ${NOVA_AI_READ_TIMEOUT_MS:15000}
+    max-history-messages: ${NOVA_AI_MAX_HISTORY_MESSAGES:12}
+    max-tool-calls-per-turn: ${NOVA_AI_MAX_TOOL_CALLS_PER_TURN:3}
+    ack-wait-ms: ${NOVA_AI_ACK_WAIT_MS:2500}
 
 ---
 spring:
@@ -64,6 +74,17 @@ spring:
       on-profile: test
   flyway:
     enabled: true
+nova:
+  ai:
+    enabled: true
+    base-url: http://127.0.0.1:18000
+    internal-jwt-secret: dGVzdC1pbnRlcm5hbC1zZXJ2aWNlLXNlY3JldC0zMmJ5dGVz
+    issuer: nova-aiot-backend
+    connect-timeout-ms: 1500
+    read-timeout-ms: 5000
+    max-history-messages: 12
+    max-tool-calls-per-turn: 3
+    ack-wait-ms: 1500
 
 ---
 spring:

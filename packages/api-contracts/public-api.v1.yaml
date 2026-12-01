@@ -317,6 +317,30 @@ paths:
           $ref: '#/components/responses/UnauthorizedProblem'
 
   /conversations/{conversationId}/messages:
+    get:
+      tags: [Conversations]
+      operationId: listConversationMessages
+      summary: List persisted messages for a conversation owned by the authenticated user
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Message history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationMessageListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
     post:
       tags: [Conversations]
       operationId: postConversationMessage
@@ -341,6 +365,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MessageTurnResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /conversations/{conversationId}/voice-turn:
+    post:
+      tags: [Conversations]
+      operationId: postConversationVoiceTurn
+      summary: Execute a Phase A Push-to-Talk half-duplex voice turn (STT -> Orchestrator -> Tools -> TTS)
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoiceTurnRequest'
+      responses:
+        '200':
+          description: Voice turn transcript, reply, executed tools, and TTS audio
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTurnResponse'
         '400':
           $ref: '#/components/responses/BadRequestProblem'
         '401':
@@ -826,6 +884,91 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExecutedToolOutcome'
+        provider:
+          type: string
+        simulated:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    ConversationMessageDto:
+      type: object
+      required: [id, role, content, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    ConversationMessageListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationMessageDto'
+
+    VoiceTurnRequest:
+      type: object
+      required: [audioBase64, format, sampleRateHz]
+      properties:
+        audioBase64:
+          type: string
+        format:
+          type: string
+          enum: [WAV, PCM_S16LE]
+        sampleRateHz:
+          type: integer
+          enum: [16000]
+        channels:
+          type: integer
+          default: 1
+        languageHint:
+          type: string
+          default: vi
+
+    VoiceTurnResponse:
+      type: object
+      required: [messageId, conversationId, transcript, assistantReply, executedTools, audioBase64, audioFormat, sampleRateHz, durationMs, createdAt]
+      properties:
+        messageId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        transcript:
+          type: string
+        assistantReply:
+          type: string
+        executedTools:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutedToolOutcome'
+        audioBase64:
+          type: string
+        audioFormat:
+          type: string
+          enum: [WAV, PCM_S16LE]
+        sampleRateHz:
+          type: integer
+        channels:
+          type: integer
+        durationMs:
+          type: integer
+        provider:
+          type: string
+        simulated:
+          type: boolean
         createdAt:
           type: string
           format: date-time

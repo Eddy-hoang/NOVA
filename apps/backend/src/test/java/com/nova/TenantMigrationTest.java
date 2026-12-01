@@ -40,7 +40,7 @@ class TenantMigrationTest {
 
     @Test
     void startupMigratesAndRejectsCrossTenantReferences() throws SQLException {
-        assertEquals("2", flyway.info().current().getVersion().toString());
+        assertEquals("3", flyway.info().current().getVersion().toString());
         try (Connection connection = dataSource.getConnection();
                 var statement = connection.createStatement()) {
             connection.setAutoCommit(false);

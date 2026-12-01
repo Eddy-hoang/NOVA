@@ -1,7 +1,7 @@
 # Project Progress Tracker — NOVA AIoT
 
 > **Cập nhật lần cuối:** 2026-12-01  
-> **Pha hiện tại:** **Phase 2 — Java Backend Foundation & Device Simulation** *(Completed — Pending Phase 2 Review Gate)*
+> **Pha hiện tại:** **Phase 3 — Python AI Engine & Voice MVP (Phase A)** *(Partially Complete — Pending Phase 3 Review Gate)*
 
 ---
 
@@ -11,8 +11,8 @@
 | :---: | :--- | :--- | :---: | :--- |
 | **Phase 0** | Architecture, Documentation and Contracts | **Completed (Conditional Approval)** | 100% | Architecture Review Gate *(Approved)* |
 | **Phase 1** | Hardware Verification & Development Environment | **Partially Complete (Conditional Approval)** | ~75% | Hardware & Env Gate *(Approved)* |
-| **Phase 2** | Java Backend Foundation & Device Simulator | **Completed (Pending Phase 2 Review Gate)** | 100% | **Core Backend & MQTT Gate** |
-| **Phase 3** | Python AI Engine & Voice MVP (Phase A) | Not Started | 0% | Voice MVP Simulator Gate |
+| **Phase 2** | Java Backend Foundation & Device Simulator | **Completed (Approved)** | 100% | Core Backend & MQTT Gate *(Approved)* |
+| **Phase 3** | Python AI Engine & Voice MVP (Phase A) | **Partially Complete (Mock E2E Verified)** | ~85% | **Voice MVP Simulator Gate *(Pending Review)*** |
 | **Phase 4** | ESP32 Robot Integration | Not Started | 0% | Hardware Voice E2E Gate |
 | **Phase 5** | Web Application (React + Vite + TS) | Not Started | 0% | Web Dashboard Gate |
 | **Phase 6** | Mobile Application (Flutter + Riverpod) | Not Started | 0% | Mobile MVP Gate |
@@ -29,3 +29,9 @@
   - Khởi chạy và kiểm chứng bảo mật thực tế `nova-postgres` (`pgvector:pg16`, cổng `5433`) và `nova-mosquitto` (`2.1.4`, cổng `1883`), bao gồm kiểm chứng password chứa dấu nháy đơn `'`, phân tách quyền DB và ACL Mosquitto 2 chiều.
   - Triển khai Java Modular Monolith (`common`, `audit`, `security`, `user`, `auth`, `robot`, `realtime`, `iot`, `integration.mqtt`), Flyway `V1` & `V2`, RFC 9457 `ProblemDetail`, pass **4/4 Testcontainers Integration Tests** (`mvnw test`).
   - Triển khai & kiểm chứng `Robot Simulator` + `IoT Simulator` (**8/8 `pytest`**) và chạy thông suốt kịch bản **E2E 21 bước thực tế** (`tests/e2e_phase2.py`).
+- **2026-12-01 (Phase 3 — Partially Complete, Pending Phase 3 Review Gate):**
+  - Đồng bộ OpenAPI 3.1 (`internal-ai-api.v1.yaml` & `public-api.v1.yaml`, pass `openapi-spec-validator`) và tách biệt venv `apps/ai-engine/.venv` (Python 3.13.5).
+  - Triển khai Python AI Engine (`FastAPI`, `Mock` + `Gemini`/`OpenAI` + `faster-whisper` CPU INT8 adapters, HS256 `X-Internal-Auth`, RFC 9457, `AudioProcessor`, `TurnOrchestrator`, **8/8 `pytest`**).
+  - Triển khai Java `Flyway V3` (`core.conversations`, `core.messages`), `com.nova.integration.ai`, `com.nova.conversation`, và cổng bảo vệ `AiToolExecutionGateway` (**5/5 Testcontainers Suites PASSED**).
+  - Chạy thông suốt **E2E 27 bước Phase 3** (`tests/e2e_phase3.py`) + **Hồi quy 21 bước Phase 2** (`tests/e2e_phase2.py`) ở chế độ Mock (`Text p50=59.5ms`, `Voice Phase A p50=95.7ms`). Real Cloud/Local AI Providers giữ trạng thái *Blocked* do chưa có API key / chưa bật tải model.
+  - Chi tiết: [phase-3-completion-report.md](./phase-3-completion-report.md).

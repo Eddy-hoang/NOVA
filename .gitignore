@@ -36,6 +36,7 @@ __pycache__/
 .venv/
 .venv-tools/
 tools/.venv-sim/
+apps/ai-engine/.venv/
 venv/
 ENV/
 .pytest_cache/

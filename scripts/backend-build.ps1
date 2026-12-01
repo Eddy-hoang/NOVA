@@ -9,12 +9,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $backendDir = Join-Path $root "apps\backend"
 
-$javaCmd = Get-Command java -ErrorAction SilentlyContinue
-if (-not $javaCmd) {
-    Write-Error "JDK 21 not found on PATH. Install Eclipse Temurin JDK 21 (winget install EclipseAdoptium.Temurin.21.JDK)."
-    exit 1
-}
-
+. (Join-Path $PSScriptRoot "resolve-jdk21.ps1")
 $mvnw = Join-Path $backendDir "mvnw.cmd"
 Push-Location $backendDir
 try {

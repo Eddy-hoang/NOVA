@@ -49,8 +49,10 @@ foreach ($rel in $requiredPhase2) {
 }
 
 Write-Host "`n[4/4] Checking M2.0 Runtime Readiness (JDK 21 + Docker Daemon)..." -ForegroundColor Cyan
-if (-not (Get-Command java -ErrorAction SilentlyContinue)) {
-    Write-Host "BLOCKER: JDK 21 (java/javac) is not installed on PATH." -ForegroundColor Yellow
+try {
+    . (Join-Path $PSScriptRoot "resolve-jdk21.ps1")
+} catch {
+    Write-Host "BLOCKER: $_" -ForegroundColor Yellow
     $blockers++
 }
 $null = & docker info 2>&1

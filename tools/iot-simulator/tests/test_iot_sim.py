@@ -94,3 +94,50 @@ def test_sensor_telemetry_conforms_to_schema() -> None:
         )
         telemetry = dev.build_telemetry_payload(deterministic_step=2)
         _validate("mqtt-telemetry.schema.json", telemetry)
+
+
+def test_mqtt_callback_recovers_after_malformed_commands() -> None:
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from iot_sim.mqtt_client import create_mqtt_client
+
+    dev = SimulatedIotDevice(
+        tenant_id="44444444-4444-4444-8444-444444444444",
+        device_id="22222222-2222-4222-8222-222222222222",
+        device_code="SIM-VALIDATION",
+    )
+    client = create_mqtt_client(dev, "test-user", "test-password")
+    publisher = Mock()
+    command = {
+        "version": "1.0",
+        "commandId": "11111111-1111-4111-8111-111111111111",
+        "deviceId": dev.device_id,
+        "action": "SET_BRIGHTNESS",
+        "issuedAt": datetime.now(timezone.utc).isoformat(),
+        "parameters": {"brightness": 50},
+    }
+    invalid = [
+        [], None, {**command, "ttlSeconds": "bad"},
+        {**command, "ttlSeconds": True}, {**command, "ttlSeconds": 301},
+        {**command, "issuedAt": "2026-12-01T12:00:00"},
+        {**command, "parameters": []}, {**command, "action": []},
+        {**command, "parameters": {"brightness": "bad"}},
+        {**command, "parameters": {"brightness": True}},
+        {**command, "commandId": []},
+    ]
+    for payload in invalid:
+        publisher.reset_mock()
+        client.on_message(publisher, None, SimpleNamespace(payload=json.dumps(payload).encode()))
+        ack = json.loads(publisher.publish.call_args_list[0].args[1])
+        assert ack["status"] == "REJECTED"
+        _validate("mqtt-ack.schema.json", ack)
+        assert dev.power == "OFF"
+        assert dev.brightness == 80
+
+    publisher.reset_mock()
+    command["commandId"] = "11111111-1111-4111-8111-111111111112"
+    command["issuedAt"] = datetime.now(timezone.utc).isoformat()
+    client.on_message(publisher, None, SimpleNamespace(payload=json.dumps(command).encode()))
+    ack = json.loads(publisher.publish.call_args_list[0].args[1])
+    assert ack["status"] == "SUCCESS"
+    assert dev.brightness == 50

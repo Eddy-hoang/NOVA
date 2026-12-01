@@ -6,6 +6,7 @@
 - [pom.xml](pom.xml): Cấu hình Java 21 + Spring Boot 4.1.x BOM (`Spring MVC`, `Security`, `Data JPA`, `Flyway`, `PostgreSQL`, `WebSocket`, `Actuator`, `Testcontainers`).
 - [application.yml](src/main/resources/application.yml): Cấu hình profile `dev`, `test`, `prod`, bật Java 21 Virtual Threads và tách user `nova_core_app` (runtime) vs `nova_core_migrator` (Flyway).
 - [V1__init_phase2_core_tables.sql](src/main/resources/db/migration/V1__init_phase2_core_tables.sql): Flyway migration khởi tạo 13 bảng Phase 2 trong schema `core`.
+- [V2__enforce_iot_tenant_foreign_keys.sql](src/main/resources/db/migration/V2__enforce_iot_tenant_foreign_keys.sql): Ràng buộc cặp tenant/thiết bị cho lệnh và telemetry. Flyway chạy V1 rồi V2 trên database mới, hoặc V2 trên database đã có V1. Nếu dữ liệu cũ lệch tenant, V2 thất bại và rollback trong transaction PostgreSQL. Cần đối chiếu chủ sở hữu để sửa dữ liệu trước khi chạy lại. Khi đã áp dụng, mọi thay đổi constraint tiếp theo phải qua migration mới.
 - `com.nova.NovaApplication` & `com.nova.common.GlobalExceptionHandler` (chuẩn RFC 9457 `ProblemDetail`).
 
 ## Các bước tiếp theo ngay khi có JDK 21 + Docker

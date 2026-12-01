@@ -14,9 +14,9 @@ Trong lượt triển khai Phase 2, các thành phần không phụ thuộc JDK 
 
 | Milestone | Mô tả | Trạng thái | Ghi chú thực tế |
 | :---: | :--- | :---: | :--- |
-| `M2.0` | Environment readiness (JDK 21, Docker, RAM, Ports) | **BLOCKED** | Thiếu `java`/`javac`/`JAVA_HOME`; Docker Daemon tắt; phát hiện port `5432` đang bị Windows `postgres` (`PID 9560`) chiếm |
+| `M2.0` | Environment readiness (JDK 21, Docker, RAM, Ports) | **Partially Blocked** | Đã tìm thấy & dùng **JDK 21 (`JBR-21.0.5`)** + **Maven 3.9.9** tích hợp sẵn trong IntelliJ IDEA; **chỉ còn Docker Daemon tắt** |
 | `M2.1` | Infrastructure runtime verification (PG + Mosquitto) | **Partially Complete** | Đã thêm RAM limit & sửa `POSTGRES_PORT=5433`, pass `docker compose config`; **chưa chạy container thật** |
-| `M2.2` | Spring Boot startup & Flyway migrations | **Partially Complete** | Đã tạo `pom.xml`, `application.yml`, `V1__init_phase2_core_tables.sql`, `NovaApplication`, `GlobalExceptionHandler`; **chưa biên dịch** |
+| `M2.2` | Spring Boot startup & Flyway migrations | **Compiled (Wrapper Ready)** | Đã tạo Maven Wrapper (`mvnw.cmd`), sửa Testcontainers 2.x (`testcontainers-junit-jupiter`, `testcontainers-postgresql`) cho Spring Boot `4.1.0`, **`.\mvnw.cmd test-compile` BUILD SUCCESS**; Flyway chạy thật chờ Docker Postgres |
 | `M2.3` | Authentication & Authorization (JWT, RBAC) | **Not Started (Deferred)** | Chờ M2.0/M2.2 biên dịch được để viết & test từng slice |
 | `M2.4` | Robot Registry & Pairing | **Not Started (Deferred)** | Chờ M2.3 |
 | `M2.5` | Robot Simulator (`tools/robot-simulator`) | **Unit Verified** | Đã code đủ state machine, settings, WS client, CLI, deterministic mode; **4/4 pytest PASS** |
@@ -60,7 +60,7 @@ Giữ nguyên toàn bộ 15 ADRs từ Phase 0 (Option B, Java 21 + Spring Boot 4
 ---
 
 ## 7. Maven Build Results
-- **NOT VERIFIED / BLOCKED:** Chưa thể chạy `mvnw` hoặc `mvn test` do `java` và `javac` chưa được cài đặt trên máy.
+- **PASSED (`.\mvnw.cmd test-compile` — `BUILD SUCCESS`):** Sử dụng `JBR-21.0.5` của IntelliJ IDEA và Spring Boot `4.1.0` BOM; đã sửa tọa độ Testcontainers 2.x (`testcontainers-junit-jupiter`, `testcontainers-postgresql`, resolved `2.0.5`) và biên dịch thành công `NovaApplication.java` + `GlobalExceptionHandler.java`. Chưa chạy Integration/Testcontainers test vì Docker Daemon đang tắt.
 
 ---
 

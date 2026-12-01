@@ -10,10 +10,7 @@ $root = Split-Path -Parent $PSScriptRoot
 $backendDir = Join-Path $root "apps\backend"
 $envFile = Join-Path $root ".env"
 
-if (-not (Get-Command java -ErrorAction SilentlyContinue)) {
-    Write-Error "JDK 21 not found on PATH."
-    exit 1
-}
+. (Join-Path $PSScriptRoot "resolve-jdk21.ps1")
 if (-not (Test-Path $envFile)) {
     Write-Error "Missing $envFile. Copy .env.example to .env and configure local secrets first."
     exit 1

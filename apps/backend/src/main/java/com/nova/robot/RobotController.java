@@ -1,9 +1,9 @@
 package com.nova.robot;
 
-import com.nova.robot.RobotService.DeviceEventResponse;
+import com.nova.robot.RobotService.DeviceEventDto;
 import com.nova.robot.RobotService.PairingTokenResponse;
+import com.nova.robot.RobotService.RobotDto;
 import com.nova.robot.RobotService.RobotProvisionResponse;
-import com.nova.robot.RobotService.RobotResponse;
 import com.nova.security.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Robot registry, pairing, settings, and events REST API (/api/v1/robots). */
+/** Robot management & pairing endpoints matching public-api.v1.yaml /api/v1/robots/*. */
 @RestController
 @RequestMapping("/api/v1/robots")
 public class RobotController {
@@ -35,9 +35,15 @@ public class RobotController {
     }
 
     @GetMapping
-    public Map<String, List<RobotResponse>> listRobots(Authentication authentication) {
+    public Map<String, List<RobotDto>> list(Authentication authentication) {
         CurrentUser user = CurrentUser.from(authentication);
         return Map.of("items", robotService.listRobots(user.tenantId()));
+    }
+
+    @GetMapping("/{robotId}")
+    public RobotDto get(Authentication authentication, @PathVariable UUID robotId) {
+        CurrentUser user = CurrentUser.from(authentication);
+        return robotService.getRobot(user.tenantId(), robotId);
     }
 
     @PostMapping("/pairing-tokens")
@@ -48,32 +54,23 @@ public class RobotController {
     }
 
     @PostMapping("/provision")
-    public RobotProvisionResponse provision(@Valid @RequestBody ProvisionRequest request) {
+    public RobotProvisionResponse provision(@Valid @RequestBody ProvisionRequest req) {
         return robotService.provisionRobot(
-                request.hardwareUid(),
-                request.pairingCode(),
-                request.firmwareVersion(),
-                request.name());
-    }
-
-    @GetMapping("/{robotId}")
-    public RobotResponse getRobot(Authentication authentication, @PathVariable UUID robotId) {
-        CurrentUser user = CurrentUser.from(authentication);
-        return robotService.getRobot(user.tenantId(), robotId);
+                req.hardwareUid(), req.pairingCode(), req.firmwareVersion(), req.name());
     }
 
     @PatchMapping("/{robotId}/settings")
-    public RobotResponse updateSettings(
+    public RobotDto updateSettings(
             Authentication authentication,
             @PathVariable UUID robotId,
-            @Valid @RequestBody UpdateSettingsRequest request) {
+            @Valid @RequestBody UpdateSettingsRequest req) {
         CurrentUser user = CurrentUser.from(authentication);
         return robotService.updateSettings(
-                user.tenantId(), user.userId(), robotId, request.volume(), request.brightness());
+                user.tenantId(), user.userId(), robotId, req.volume(), req.brightness());
     }
 
     @GetMapping("/{robotId}/events")
-    public Map<String, List<DeviceEventResponse>> getEvents(
+    public Map<String, List<DeviceEventDto>> events(
             Authentication authentication, @PathVariable UUID robotId) {
         CurrentUser user = CurrentUser.from(authentication);
         return Map.of("items", robotService.getEvents(user.tenantId(), robotId));

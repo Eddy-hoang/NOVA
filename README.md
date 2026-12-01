@@ -8,7 +8,7 @@
 
 ---
 
-## Kiến trúc tổng thể (Option B — Java Business Backend + Python AI Engine)
+## Kiến trúc tổng thể (Java Business Backend + Python AI Engine)
 
 ```mermaid
 flowchart LR

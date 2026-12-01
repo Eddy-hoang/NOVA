@@ -1,7 +1,7 @@
 # Project Progress Tracker — NOVA AIoT
 
 > **Cập nhật lần cuối:** 2026-12-01  
-> **Pha hiện tại:** **Phase 2 — Java Backend Foundation & Device Simulation** *(Blocked at M2.0 on JDK 21 & Docker Daemon / Simulators Ready)*
+> **Pha hiện tại:** **Phase 2 — Java Backend Foundation & Device Simulation** *(Completed — Pending Phase 2 Review Gate)*
 
 ---
 
@@ -11,7 +11,7 @@
 | :---: | :--- | :--- | :---: | :--- |
 | **Phase 0** | Architecture, Documentation and Contracts | **Completed (Conditional Approval)** | 100% | Architecture Review Gate *(Approved)* |
 | **Phase 1** | Hardware Verification & Development Environment | **Partially Complete (Conditional Approval)** | ~75% | Hardware & Env Gate *(Approved)* |
-| **Phase 2** | Java Backend Foundation & Device Simulator | **Blocked / Partially Complete (Chờ JDK 21 + Docker Daemon)** | ~35% | Core Backend & MQTT Gate |
+| **Phase 2** | Java Backend Foundation & Device Simulator | **Completed (Pending Phase 2 Review Gate)** | 100% | **Core Backend & MQTT Gate** |
 | **Phase 3** | Python AI Engine & Voice MVP (Phase A) | Not Started | 0% | Voice MVP Simulator Gate |
 | **Phase 4** | ESP32 Robot Integration | Not Started | 0% | Hardware Voice E2E Gate |
 | **Phase 5** | Web Application (React + Vite + TS) | Not Started | 0% | Web Dashboard Gate |
@@ -23,9 +23,9 @@
 ---
 
 ## Nhật ký Cột mốc (Milestones)
-- **2026-12-01 (Phase 0 & 1):** Hoàn thành bộ thiết kế 75+ tệp, sửa 5 lỗi bảo mật/vận hành ở hạ tầng Mosquitto/PostgreSQL/Validator, xác minh Read-Only `ESP32-S3` trên `COM11`.
-- **2026-12-01 (Phase 2 — Phần độc lập trước khi có JDK 21 & Docker):**
-  - Hoàn thiện `Robot Simulator` (`tools/robot-simulator`) và `IoT Simulator` (`tools/iot-simulator`) nhẹ (không cài AI/ML packages), pass 8/8 unit & JSON Schema tests (`pytest`).
-  - Khởi tạo khung tối thiểu `apps/backend` (`pom.xml` Spring Boot 4.1.x BOM, `application.yml`, `V1__init_phase2_core_tables.sql`, `NovaApplication.java`, `GlobalExceptionHandler.java`).
-  - Bổ sung giới hạn RAM vào `infrastructure/docker-compose.yml` và đổi `POSTGRES_PORT=5433` trong `.env.example` do cổng `5432` đang bị dịch vụ PostgreSQL cục bộ trên Windows (`PID 9560`) sử dụng.
-  - **Đang dừng tại cổng M2.0:** Chờ người dùng cài **JDK 21 Temurin** và khởi động **Docker Desktop** để biên dịch Maven Wrapper, chạy Flyway/Mosquitto và triển khai các slice `M2.3`–`M2.7`.
+- **2026-12-01 (Phase 0 & 1):** Hoàn thành bộ thiết kế, sửa 5 lỗi bảo mật/vận hành ở hạ tầng Mosquitto/PostgreSQL/Validator, xác minh Read-Only `ESP32-S3` trên `COM11`.
+- **2026-12-01 (Phase 2 — Hoàn thành M2.0–M2.8):**
+  - Sử dụng JDK 21 (`JBR-21.0.5`) tích hợp sẵn trong IntelliJ IDEA + tạo Maven Wrapper (`mvnw.cmd`) trên Spring Boot `4.1.0` BOM.
+  - Khởi chạy và kiểm chứng bảo mật thực tế `nova-postgres` (`pgvector:pg16`, cổng `5433`) và `nova-mosquitto` (`2.1.4`, cổng `1883`), bao gồm kiểm chứng password chứa dấu nháy đơn `'`, phân tách quyền DB và ACL Mosquitto 2 chiều.
+  - Triển khai Java Modular Monolith (`common`, `audit`, `security`, `user`, `auth`, `robot`, `realtime`, `iot`, `integration.mqtt`), Flyway `V1` & `V2`, RFC 9457 `ProblemDetail`, pass **4/4 Testcontainers Integration Tests** (`mvnw test`).
+  - Triển khai & kiểm chứng `Robot Simulator` + `IoT Simulator` (**8/8 `pytest`**) và chạy thông suốt kịch bản **E2E 21 bước thực tế** (`tests/e2e_phase2.py`).

@@ -4,12 +4,13 @@ import com.nova.audit.AuditService;
 import com.nova.common.ApiException;
 import com.nova.common.TenantRealtimeEvent;
 import com.nova.security.JwtService;
-import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -17,12 +18,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
-/** Manages robot pairing, lifecycle, settings, and device credential verification. */
+/** Manages robot pairing, credentials, settings, online/offline lifecycle, and tenant isolation. */
 @Service
 public class RobotService {
-
-    private static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final RobotRepository robotRepository;
     private final DeviceCredentialRepository credentialRepository;
@@ -31,10 +29,10 @@ public class RobotService {
     private final DeviceEventRepository eventRepository;
     private final AuditService auditService;
     private final ApplicationEventPublisher eventPublisher;
+    private final ObjectProvider<RobotCommandPushGateway> commandPushGateway;
     private final ObjectMapper objectMapper;
-    private final Optional<RobotCommandPushGateway> pushGateway;
     private final String mqttBrokerHost;
-    private final int mqttTlsPort;
+    private final int mqttPort;
 
     public RobotService(
             RobotRepository robotRepository,
@@ -44,10 +42,10 @@ public class RobotService {
             DeviceEventRepository eventRepository,
             AuditService auditService,
             ApplicationEventPublisher eventPublisher,
+            ObjectProvider<RobotCommandPushGateway> commandPushGateway,
             ObjectMapper objectMapper,
-            Optional<RobotCommandPushGateway> pushGateway,
             @Value("${MQTT_BROKER_HOST:localhost}") String mqttBrokerHost,
-            @Value("${MQTT_TLS_PORT:8883}") int mqttTlsPort) {
+            @Value("${MQTT_BROKER_PORT:1883}") int mqttPort) {
         this.robotRepository = robotRepository;
         this.credentialRepository = credentialRepository;
         this.settingsRepository = settingsRepository;
@@ -55,22 +53,22 @@ public class RobotService {
         this.eventRepository = eventRepository;
         this.auditService = auditService;
         this.eventPublisher = eventPublisher;
+        this.commandPushGateway = commandPushGateway;
         this.objectMapper = objectMapper;
-        this.pushGateway = pushGateway;
         this.mqttBrokerHost = mqttBrokerHost;
-        this.mqttTlsPort = mqttTlsPort;
+        this.mqttPort = mqttPort;
     }
 
     @Transactional
     public PairingTokenResponse createPairingToken(UUID tenantId, UUID userId) {
+        String code = JwtService.generateOpaqueToken(6).toUpperCase().replace("-", "A").replace("_", "B");
         Instant now = Instant.now();
-        Instant expiresAt = now.plusSeconds(600);
-        String code = generatePairingCode();
-        DevicePairingSession session =
-                new DevicePairingSession(UUID.randomUUID(), tenantId, userId, code, expiresAt, now);
-        pairingRepository.save(session);
+        Instant expiresAt = now.plus(Duration.ofMinutes(10));
+        pairingRepository.save(
+                new DevicePairingSession(
+                        UUID.randomUUID(), tenantId, userId, code, expiresAt, now));
         auditService.record(
-                tenantId, userId, "USER", "ROBOT_PAIRING_CREATED", "PAIRING_SESSION", session.getId(), "SUCCESS", Map.of());
+                tenantId, userId, "USER", "ROBOT_PAIRING_CREATED", "PAIRING_SESSION", null, "SUCCESS", Map.of());
         return new PairingTokenResponse(code, expiresAt);
     }
 
@@ -79,109 +77,106 @@ public class RobotService {
             String hardwareUid, String pairingCode, String firmwareVersion, String name) {
         DevicePairingSession session =
                 pairingRepository
-                        .findByPairingCode(pairingCode.trim().toUpperCase())
+                        .findByPairingCode(pairingCode.trim())
                         .orElseThrow(
                                 () ->
                                         new ApiException(
                                                 HttpStatus.UNAUTHORIZED,
-                                                "PAIRING_INVALID",
+                                                "ROBOT_INVALID_PAIRING_CODE",
                                                 "Invalid Pairing Code",
                                                 "unauthorized",
-                                                "Pairing code was not found."));
+                                                "Pairing code is invalid."));
 
         Instant now = Instant.now();
-        if (session.getConsumedAt() != null) {
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "PAIRING_CONSUMED",
-                    "Pairing Code Already Used",
-                    "pairing-consumed",
-                    "Pairing code has already been consumed.");
-        }
-        if (session.getAttempts() >= session.getMaxAttempts()) {
+        if (session.getConsumedAt() != null
+                || session.getExpiresAt().isBefore(now)
+                || session.getAttempts() >= session.getMaxAttempts()) {
+            session.incrementAttempts();
+            pairingRepository.save(session);
             throw new ApiException(
                     HttpStatus.UNAUTHORIZED,
-                    "PAIRING_MAX_ATTEMPTS",
-                    "Pairing Attempts Exceeded",
+                    "ROBOT_PAIRING_EXPIRED_OR_USED",
+                    "Pairing Code Unavailable",
                     "unauthorized",
-                    "Maximum pairing attempts exceeded.");
-        }
-        if (session.getExpiresAt().isBefore(now)) {
-            session.incrementAttempts();
-            pairingRepository.save(session);
-            throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "PAIRING_EXPIRED",
-                    "Pairing Code Expired",
-                    "pairing-expired",
-                    "Pairing code has expired.");
+                    "Pairing code is expired, consumed, or exceeded max attempts.");
         }
 
-        if (robotRepository.findByHardwareUid(hardwareUid.trim()).isPresent()) {
-            session.incrementAttempts();
-            pairingRepository.save(session);
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "ROBOT_UID_EXISTS",
-                    "Hardware UID Already Registered",
-                    "conflict",
-                    "A robot with this hardwareUid is already provisioned.");
-        }
-
+        session.incrementAttempts();
         session.markConsumed(now);
         pairingRepository.save(session);
 
-        UUID robotId = UUID.randomUUID();
-        String finalName = (name != null && !name.isBlank()) ? name.trim() : "NOVA Robot";
+        UUID tenantId = session.getTenantId();
         Robot robot =
-                robotRepository.save(
-                        new Robot(
-                                robotId,
-                                session.getTenantId(),
-                                hardwareUid.trim(),
-                                finalName,
-                                firmwareVersion.trim(),
-                                now));
-        settingsRepository.save(new DeviceSettings(robotId, 65, 80, now));
+                robotRepository
+                        .findByHardwareUid(hardwareUid.trim())
+                        .map(
+                                existing -> {
+                                    if (!existing.getTenantId().equals(tenantId)) {
+                                        throw new ApiException(
+                                                HttpStatus.CONFLICT,
+                                                "ROBOT_ALREADY_BOUND",
+                                                "Robot Already Bound",
+                                                "conflict",
+                                                "Robot hardware UID belongs to another tenant.");
+                                    }
+                                    existing.setFirmwareVersion(firmwareVersion.trim());
+                                    if (name != null && !name.isBlank()) {
+                                        existing.setName(name.trim());
+                                    }
+                                    return existing;
+                                })
+                        .orElseGet(
+                                () ->
+                                        new Robot(
+                                                UUID.randomUUID(),
+                                                tenantId,
+                                                hardwareUid.trim(),
+                                                name != null && !name.isBlank()
+                                                        ? name.trim()
+                                                        : "NOVA Robot",
+                                                firmwareVersion.trim(),
+                                                now));
+        robot = robotRepository.save(robot);
 
-        String rawToken = JwtService.generateOpaqueToken(36);
-        String tokenHash = JwtService.sha256Hex(rawToken);
+        UUID robotId = robot.getId();
+        if (!settingsRepository.existsById(robotId)) {
+            settingsRepository.save(new DeviceSettings(robotId, 65, 80, now));
+        }
+
+        String rawDeviceToken = "nvr_" + JwtService.generateOpaqueToken(32);
         credentialRepository.save(
                 new DeviceCredential(
-                        UUID.randomUUID(), session.getTenantId(), "ROBOT", robotId, tokenHash, now));
+                        UUID.randomUUID(),
+                        tenantId,
+                        "ROBOT",
+                        robotId,
+                        JwtService.sha256Hex(rawDeviceToken),
+                        now));
 
-        recordDeviceEvent(session.getTenantId(), robotId, "ROBOT_PROVISIONED", Map.of("firmwareVersion", firmwareVersion));
+        recordDeviceEvent(tenantId, robotId, "ROBOT_PROVISIONED", Map.of("firmware", firmwareVersion));
         auditService.record(
-                session.getTenantId(),
-                null,
-                "ROBOT",
-                "ROBOT_PROVISIONED",
-                "ROBOT",
-                robotId,
-                "SUCCESS",
-                Map.of("hardwareUid", hardwareUid));
+                tenantId, null, "ROBOT", "ROBOT_PROVISION", "ROBOT", robotId, "SUCCESS", Map.of());
 
-        return new RobotProvisionResponse(
-                robot.getId(), robot.getTenantId(), rawToken, mqttBrokerHost, mqttTlsPort);
+        return new RobotProvisionResponse(robotId, tenantId, rawDeviceToken, mqttBrokerHost, mqttPort);
     }
 
     @Transactional(readOnly = true)
-    public List<RobotResponse> listRobots(UUID tenantId) {
+    public List<RobotDto> listRobots(UUID tenantId) {
         return robotRepository.findAllByTenantIdOrderByCreatedAtDesc(tenantId).stream()
-                .map(this::toResponse)
+                .map(this::toDto)
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public RobotResponse getRobot(UUID tenantId, UUID robotId) {
-        Robot robot = findOwnedRobot(tenantId, robotId);
-        return toResponse(robot);
+    public RobotDto getRobot(UUID tenantId, UUID robotId) {
+        Robot robot = requireOwnedRobot(tenantId, robotId);
+        return toDto(robot);
     }
 
     @Transactional
-    public RobotResponse updateSettings(
+    public RobotDto updateSettings(
             UUID tenantId, UUID userId, UUID robotId, Integer volume, Integer brightness) {
-        Robot robot = findOwnedRobot(tenantId, robotId);
+        Robot robot = requireOwnedRobot(tenantId, robotId);
         Instant now = Instant.now();
         DeviceSettings settings =
                 settingsRepository
@@ -190,123 +185,130 @@ public class RobotService {
         settings.update(volume, brightness, now);
         settingsRepository.save(settings);
 
-        if (volume != null) {
-            pushGateway.ifPresent(
-                    gw -> gw.sendCommand(robotId, UUID.randomUUID(), "SET_VOLUME", Map.of("volume", volume)));
-        }
-        if (brightness != null) {
-            pushGateway.ifPresent(
-                    gw ->
-                            gw.sendCommand(
-                                    robotId,
-                                    UUID.randomUUID(),
-                                    "SET_BRIGHTNESS",
-                                    Map.of("brightness", brightness)));
+        RobotCommandPushGateway gateway = commandPushGateway.getIfAvailable();
+        if (gateway != null) {
+            if (volume != null) {
+                gateway.sendCommand(robotId, UUID.randomUUID(), "SET_VOLUME", Map.of("volume", volume));
+            }
+            if (brightness != null) {
+                gateway.sendCommand(
+                        robotId, UUID.randomUUID(), "SET_BRIGHTNESS", Map.of("brightness", brightness));
+            }
         }
 
         recordDeviceEvent(
                 tenantId,
                 robotId,
-                "ROBOT_SETTINGS_UPDATED",
+                "SETTINGS_UPDATED",
                 Map.of("volume", settings.getVolume(), "brightness", settings.getBrightness()));
         auditService.record(
-                tenantId, userId, "USER", "ROBOT_SETTINGS_UPDATED", "ROBOT", robotId, "SUCCESS", Map.of());
+                tenantId,
+                userId,
+                "USER",
+                "ROBOT_SETTINGS_UPDATED",
+                "ROBOT",
+                robotId,
+                "SUCCESS",
+                Map.of("volume", settings.getVolume(), "brightness", settings.getBrightness()));
         eventPublisher.publishEvent(
                 new TenantRealtimeEvent(
                         tenantId,
-                        "ROBOT_EMOTION_CHANGED",
+                        "ROBOT_SETTINGS_UPDATED",
                         Map.of(
                                 "robotId", robotId.toString(),
                                 "volume", settings.getVolume(),
                                 "brightness", settings.getBrightness())));
-        return toResponse(robot);
+        return toDto(robot, settings);
     }
 
     @Transactional(readOnly = true)
-    public List<DeviceEventResponse> getEvents(UUID tenantId, UUID robotId) {
-        findOwnedRobot(tenantId, robotId);
-        return eventRepository.findTop50ByTenantIdAndDeviceIdOrderByCreatedAtDesc(tenantId, robotId).stream()
-                .map(e -> new DeviceEventResponse(e.getId(), e.getEventType(), e.getPayload(), e.getCreatedAt()))
+    public List<DeviceEventDto> getEvents(UUID tenantId, UUID robotId) {
+        requireOwnedRobot(tenantId, robotId);
+        return eventRepository
+                .findTop50ByTenantIdAndDeviceIdOrderByCreatedAtDesc(tenantId, robotId)
+                .stream()
+                .map(
+                        ev ->
+                                new DeviceEventDto(
+                                        ev.getId(), ev.getEventType(), ev.getPayload(), ev.getCreatedAt()))
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public Optional<Robot> authenticateDeviceToken(String rawToken) {
-        String hash = JwtService.sha256Hex(rawToken);
+    public Optional<RobotAuthContext> authenticateDeviceToken(String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return Optional.empty();
+        }
+        String hash = JwtService.sha256Hex(rawToken.trim());
         return credentialRepository
                 .findByTokenHashAndRevokedAtIsNull(hash)
                 .filter(c -> "ROBOT".equals(c.getDeviceKind()))
-                .flatMap(c -> robotRepository.findById(c.getDeviceId()));
+                .map(c -> new RobotAuthContext(c.getDeviceId(), c.getTenantId()));
     }
 
     @Transactional
-    public void markOnline(UUID robotId) {
+    public void markOnline(UUID tenantId, UUID robotId) {
         robotRepository
-                .findById(robotId)
+                .findByIdAndTenantId(robotId, tenantId)
                 .ifPresent(
-                        r -> {
-                            r.setStatus("ONLINE");
-                            r.setEmotionState("IDLE");
-                            r.setLastSeenAt(Instant.now());
-                            robotRepository.save(r);
-                            recordDeviceEvent(r.getTenantId(), robotId, "ROBOT_CONNECTED", Map.of());
+                        robot -> {
+                            Instant now = Instant.now();
+                            robot.setStatus("ONLINE");
+                            robot.setEmotionState("IDLE");
+                            robot.setLastSeenAt(now);
+                            robotRepository.save(robot);
+                            recordDeviceEvent(tenantId, robotId, "ROBOT_CONNECTED", Map.of("status", "ONLINE"));
                             eventPublisher.publishEvent(
                                     new TenantRealtimeEvent(
-                                            r.getTenantId(),
+                                            tenantId,
                                             "ROBOT_EMOTION_CHANGED",
                                             Map.of("robotId", robotId.toString(), "status", "ONLINE", "state", "IDLE")));
                         });
     }
 
     @Transactional
-    public void recordHeartbeat(UUID robotId, String state) {
+    public void recordHeartbeat(UUID tenantId, UUID robotId, String state) {
         robotRepository
-                .findById(robotId)
+                .findByIdAndTenantId(robotId, tenantId)
                 .ifPresent(
-                        r -> {
-                            r.setStatus("ONLINE");
+                        robot -> {
+                            robot.setStatus("ONLINE");
                             if (state != null && !state.isBlank()) {
-                                r.setEmotionState(state);
+                                robot.setEmotionState(state);
                             }
-                            r.setLastSeenAt(Instant.now());
-                            robotRepository.save(r);
+                            robot.setLastSeenAt(Instant.now());
+                            robotRepository.save(robot);
                         });
     }
 
     @Transactional
-    public void markOffline(UUID robotId) {
+    public void markOffline(UUID tenantId, UUID robotId) {
         robotRepository
-                .findById(robotId)
+                .findByIdAndTenantId(robotId, tenantId)
                 .ifPresent(
-                        r -> {
-                            r.setStatus("OFFLINE");
-                            r.setEmotionState("OFFLINE");
-                            r.setLastSeenAt(Instant.now());
-                            robotRepository.save(r);
-                            recordDeviceEvent(r.getTenantId(), robotId, "ROBOT_DISCONNECTED", Map.of());
+                        robot -> {
+                            robot.setStatus("OFFLINE");
+                            robot.setLastSeenAt(Instant.now());
+                            robotRepository.save(robot);
+                            recordDeviceEvent(tenantId, robotId, "ROBOT_DISCONNECTED", Map.of("status", "OFFLINE"));
                             eventPublisher.publishEvent(
                                     new TenantRealtimeEvent(
-                                            r.getTenantId(),
+                                            tenantId,
                                             "ROBOT_EMOTION_CHANGED",
                                             Map.of("robotId", robotId.toString(), "status", "OFFLINE")));
                         });
     }
 
     @Transactional
-    public void recordAck(UUID robotId, String commandId, String status) {
-        robotRepository
-                .findById(robotId)
-                .ifPresent(
-                        r -> {
-                            recordDeviceEvent(
-                                    r.getTenantId(),
-                                    robotId,
-                                    "ROBOT_COMMAND_ACK",
-                                    Map.of("commandId", commandId, "status", status));
-                        });
+    public void recordAck(UUID tenantId, UUID robotId, String commandId, String status) {
+        recordDeviceEvent(
+                tenantId,
+                robotId,
+                "ROBOT_COMMAND_ACK",
+                Map.of("commandId", commandId, "status", status));
     }
 
-    private Robot findOwnedRobot(UUID tenantId, UUID robotId) {
+    private Robot requireOwnedRobot(UUID tenantId, UUID robotId) {
         return robotRepository
                 .findByIdAndTenantId(robotId, tenantId)
                 .orElseThrow(
@@ -316,54 +318,50 @@ public class RobotService {
                                         "ROBOT_NOT_FOUND",
                                         "Robot Not Found",
                                         "not-found",
-                                        "Robot not found in your workspace."));
-    }
-
-    private RobotResponse toResponse(Robot r) {
-        DeviceSettings s = settingsRepository.findById(r.getId()).orElse(null);
-        int vol = s != null ? s.getVolume() : 65;
-        int bri = s != null ? s.getBrightness() : 80;
-        return new RobotResponse(
-                r.getId(),
-                r.getName(),
-                r.getHardwareUid(),
-                r.getFirmwareVersion(),
-                r.getStatus(),
-                r.getEmotionState(),
-                vol,
-                bri,
-                r.getLastSeenAt());
+                                        "Robot not found for the authenticated tenant."));
     }
 
     private void recordDeviceEvent(
-            UUID tenantId, UUID deviceId, String type, Map<String, Object> payloadMap) {
+            UUID tenantId, UUID deviceId, String eventType, Map<String, Object> payloadMap) {
         String json = "{}";
         try {
             json = objectMapper.writeValueAsString(payloadMap);
         } catch (Exception ignored) {
+            json = "{}";
         }
         eventRepository.save(
-                new DeviceEvent(UUID.randomUUID(), tenantId, deviceId, type, json, Instant.now()));
+                new DeviceEvent(UUID.randomUUID(), tenantId, deviceId, eventType, json, Instant.now()));
     }
 
-    private static String generatePairingCode() {
-        StringBuilder sb = new StringBuilder(8);
-        for (int i = 0; i < 8; i++) {
-            sb.append(CODE_ALPHABET.charAt(RANDOM.nextInt(CODE_ALPHABET.length())));
-        }
-        return sb.toString();
+    private RobotDto toDto(Robot robot) {
+        DeviceSettings settings =
+                settingsRepository
+                        .findById(robot.getId())
+                        .orElse(new DeviceSettings(robot.getId(), 65, 80, Instant.now()));
+        return toDto(robot, settings);
     }
+
+    private RobotDto toDto(Robot robot, DeviceSettings settings) {
+        return new RobotDto(
+                robot.getId(),
+                robot.getName(),
+                robot.getHardwareUid(),
+                robot.getFirmwareVersion(),
+                robot.getStatus(),
+                robot.getEmotionState(),
+                settings.getVolume(),
+                settings.getBrightness(),
+                robot.getLastSeenAt());
+    }
+
+    public record RobotAuthContext(UUID robotId, UUID tenantId) {}
 
     public record PairingTokenResponse(String pairingCode, Instant expiresAt) {}
 
     public record RobotProvisionResponse(
-            UUID robotId,
-            UUID tenantId,
-            String deviceToken,
-            String mqttBrokerHost,
-            int mqttTlsPort) {}
+            UUID robotId, UUID tenantId, String deviceToken, String mqttBrokerHost, int mqttTlsPort) {}
 
-    public record RobotResponse(
+    public record RobotDto(
             UUID id,
             String name,
             String hardwareUid,
@@ -374,5 +372,5 @@ public class RobotService {
             int brightness,
             Instant lastSeenAt) {}
 
-    public record DeviceEventResponse(UUID id, String eventType, String payload, Instant createdAt) {}
+    public record DeviceEventDto(UUID id, String eventType, String payload, Instant createdAt) {}
 }

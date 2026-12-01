@@ -18,12 +18,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-    "JWT_SECRET_BASE64=dGVzdC1vbmx5LXNlY3JldA==",
-    "MQTT_BACKEND_PASSWORD=test"
+    "JWT_SECRET_BASE64=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+    "MQTT_BACKEND_PASSWORD=test",
+    "nova.mqtt.enabled=false"
 })
 class TenantMigrationTest {
     @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("pgvector/pgvector:pg16");
 
     @DynamicPropertySource
     static void databaseProperties(DynamicPropertyRegistry registry) {

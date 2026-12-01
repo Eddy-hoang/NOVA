@@ -81,7 +81,7 @@ public class AuthService {
                         .orElseThrow(() -> invalidCredentials());
 
         if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            auditService.record(
+            auditService.recordIsolated(
                     user.getTenantId(),
                     user.getId(),
                     "USER",
@@ -113,7 +113,7 @@ public class AuthService {
             refreshTokenRepository.revokeAllActiveForUser(existing.getUserId(), now);
             User owner = userRepository.findById(existing.getUserId()).orElse(null);
             if (owner != null) {
-                auditService.record(
+                auditService.recordIsolated(
                         owner.getTenantId(),
                         owner.getId(),
                         "USER",

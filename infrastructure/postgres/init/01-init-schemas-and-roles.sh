@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Initialize PostgreSQL extensions, isolated schemas (core, ai), and least-privilege roles.
 # Executed once by PostgreSQL docker-entrypoint-initdb.d on fresh volume initialization.
-# Uses psql -v variables + set_config + format(%I/%L) so passwords with quotes or special chars are handled safely.
+# psql quotes session settings as literals; format(%I/%L) quotes role names and passwords.
 
 psql -v ON_ERROR_STOP=1 \
   --username "${POSTGRES_USER}" \
@@ -30,13 +30,13 @@ REVOKE ALL ON SCHEMA ai FROM PUBLIC;
 
 -- 3. Bind psql variables safely via session settings (properly escaped by psql :'var')
 SELECT set_config('nova.core_migrator_user', :'core_migrator_user', false);
-SELECT set_config('nova.core_migrator_pass', :'core_migrator_pass', false);
+SET nova.core_migrator_pass = :'core_migrator_pass';
 SELECT set_config('nova.core_app_user', :'core_app_user', false);
-SELECT set_config('nova.core_app_pass', :'core_app_pass', false);
+SET nova.core_app_pass = :'core_app_pass';
 SELECT set_config('nova.ai_migrator_user', :'ai_migrator_user', false);
-SELECT set_config('nova.ai_migrator_pass', :'ai_migrator_pass', false);
+SET nova.ai_migrator_pass = :'ai_migrator_pass';
 SELECT set_config('nova.ai_app_user', :'ai_app_user', false);
-SELECT set_config('nova.ai_app_pass', :'ai_app_pass', false);
+SET nova.ai_app_pass = :'ai_app_pass';
 
 -- 4. Create least-privilege roles & grant schema ownership/privileges using format(%I, %L)
 DO $$

@@ -23,5 +23,6 @@ Sau khi bật container `nova-mosquitto`:
    docker exec nova-mosquitto mosquitto_sub -h 127.0.0.1 -p 1883 -u nova_healthcheck -P "<HEALTHCHECK_PASS>" -t '$SYS/broker/uptime' -C 1 -W 3
    ```
 2. **Kiểm tra ACL 2 chiều theo cặp `tenantId/deviceId`:**
-   - **Đúng tenant (Phải thành công):** Publish bằng user thiết bị `2222...` vào `nova/4444.../devices/2222.../telemetry`.
-   - **Sai tenant cùng tài khoản (Phải bị từ chối):** Publish bằng cùng user `2222...` vào `nova/9999.../devices/2222.../telemetry` và kiểm tra log/subscriber `nova_backend_svc` không nhận được bản tin.
+   - Dùng `nova_backend_svc` subscribe cả hai topic telemetry và chờ broker xác nhận subscription. Dùng UUID đầy đủ khi chạy.
+   - Dùng tài khoản thiết bị publish một bản tin có mã nhận diện riêng vào topic đúng tenant. Chỉ tiếp tục khi subscriber đã nhận đúng bản tin.
+   - Giữ nguyên kết nối, tài khoản và deviceId. Publish bản tin thứ hai vào topic sai tenant bằng MQTT 5, QoS 1. Kiểm tra broker trả PUBACK “Not authorized” và subscriber không nhận bản tin thứ hai.

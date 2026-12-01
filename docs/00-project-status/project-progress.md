@@ -1,7 +1,7 @@
 # Project Progress Tracker — NOVA AIoT
 
 > **Cập nhật lần cuối:** 2026-12-01  
-> **Pha hiện tại:** **Phase 1 — Hardware Verification & Development Environment** *(Partially Complete — Chờ người dùng cài đặt công cụ còn thiếu & Review Gate)*
+> **Pha hiện tại:** **Phase 2 — Java Backend Foundation & Device Simulation** *(Blocked at M2.0 on JDK 21 & Docker Daemon / Simulators Ready)*
 
 ---
 
@@ -9,9 +9,9 @@
 
 | Pha | Tên Pha | Trạng thái | Tỷ lệ | Gate Review |
 | :---: | :--- | :--- | :---: | :--- |
-| **Phase 0** | Architecture, Documentation and Contracts | **Completed (Conditional Approval)** | 100% | Architecture Review Gate *(Approved 2026-12-01)* |
-| **Phase 1** | Hardware Verification & Development Environment | **Partially Complete (Pending User Tool Installs & Peripheral Tests)** | ~75% | Hardware & Env Gate |
-| **Phase 2** | Java Backend Foundation & Device Simulator | Not Started | 0% | Core Backend & MQTT Gate |
+| **Phase 0** | Architecture, Documentation and Contracts | **Completed (Conditional Approval)** | 100% | Architecture Review Gate *(Approved)* |
+| **Phase 1** | Hardware Verification & Development Environment | **Partially Complete (Conditional Approval)** | ~75% | Hardware & Env Gate *(Approved)* |
+| **Phase 2** | Java Backend Foundation & Device Simulator | **Blocked / Partially Complete (Chờ JDK 21 + Docker Daemon)** | ~35% | Core Backend & MQTT Gate |
 | **Phase 3** | Python AI Engine & Voice MVP (Phase A) | Not Started | 0% | Voice MVP Simulator Gate |
 | **Phase 4** | ESP32 Robot Integration | Not Started | 0% | Hardware Voice E2E Gate |
 | **Phase 5** | Web Application (React + Vite + TS) | Not Started | 0% | Web Dashboard Gate |
@@ -23,9 +23,9 @@
 ---
 
 ## Nhật ký Cột mốc (Milestones)
-- **2026-12-01 (Phase 0):** Hoàn thành khởi tạo Monorepo tại `d:\AIOT`, khởi tạo Git local, tạo trọn bộ tài liệu, 15 ADRs, hợp đồng OpenAPI 3.1, JSON Schemas và giáo trình tiếng Việt. Được duyệt Conditional Approval.
-- **2026-12-01 (Phase 1):**
-  - Hoàn tất xác minh OpenAPI 3.1.0 bằng `openapi-spec-validator 0.9.0` trong `.venv-tools`.
-  - Hoàn tất Environment Audit máy Windows 11 (`i5-13420H`, 15.68 GB RAM, Intel UHD — không CUDA).
-  - Xác minh phần cứng Read-Only qua `COM11` (`CH343`): chip `ESP32-S3 (QFN56) rev v0.2`, 16MB Quad Flash (`eFuse 3.3V`), 8MB Octal PSRAM 80MHz, MAC `30:ed:a0:29:4c:5c`, phát hiện firmware `xiaozhi v2.5.3` (`ESP-IDF v6.1`).
-  - Tạo hạ tầng Docker Compose (`postgres` + `pgvector`, `mosquitto` ACL, `redis` optional) và bộ script PowerShell tự động hóa.
+- **2026-12-01 (Phase 0 & 1):** Hoàn thành bộ thiết kế 75+ tệp, sửa 5 lỗi bảo mật/vận hành ở hạ tầng Mosquitto/PostgreSQL/Validator, xác minh Read-Only `ESP32-S3` trên `COM11`.
+- **2026-12-01 (Phase 2 — Phần độc lập trước khi có JDK 21 & Docker):**
+  - Hoàn thiện `Robot Simulator` (`tools/robot-simulator`) và `IoT Simulator` (`tools/iot-simulator`) nhẹ (không cài AI/ML packages), pass 8/8 unit & JSON Schema tests (`pytest`).
+  - Khởi tạo khung tối thiểu `apps/backend` (`pom.xml` Spring Boot 4.1.x BOM, `application.yml`, `V1__init_phase2_core_tables.sql`, `NovaApplication.java`, `GlobalExceptionHandler.java`).
+  - Bổ sung giới hạn RAM vào `infrastructure/docker-compose.yml` và đổi `POSTGRES_PORT=5433` trong `.env.example` do cổng `5432` đang bị dịch vụ PostgreSQL cục bộ trên Windows (`PID 9560`) sử dụng.
+  - **Đang dừng tại cổng M2.0:** Chờ người dùng cài **JDK 21 Temurin** và khởi động **Docker Desktop** để biên dịch Maven Wrapper, chạy Flyway/Mosquitto và triển khai các slice `M2.3`–`M2.7`.

@@ -76,7 +76,7 @@ if ($aclLines) {
     Write-Host "SECURITY ERROR: Mosquitto acl.conf contains active tenant wildcard 'nova/+/'" -ForegroundColor Red
     $failures++
 } else {
-    Write-Host "OK: Mosquitto acl.conf enforces explicit tenantId/deviceId (no active 'nova/+/' wildcard)" -ForegroundColor Green
+    Write-Host "OK: No active acl.conf line contains 'nova/+/'." -ForegroundColor Green
 }
 
 if ($failures -gt 0) {

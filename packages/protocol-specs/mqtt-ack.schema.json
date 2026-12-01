@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nova.aiot.local/schemas/mqtt-ack.schema.json",
+  "title": "NOVA MQTT Device Command ACK Payload (Design-Only)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "commandId", "deviceId", "status", "acknowledgedAt"],
+  "properties": {
+    "version": { "type": "string", "const": "1.0" },
+    "commandId": { "type": "string", "format": "uuid" },
+    "deviceId": { "type": "string", "format": "uuid" },
+    "status": { "type": "string", "enum": ["SUCCESS", "REJECTED", "ERROR"] },
+    "resultingState": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "errorCode": { "type": "string" },
+    "errorMessage": { "type": "string" },
+    "acknowledgedAt": { "type": "string", "format": "date-time" }
+  }
+}

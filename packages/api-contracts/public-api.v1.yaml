@@ -1,0 +1,906 @@
+openapi: 3.1.0
+info:
+  title: NOVA AIoT Public Business API
+  version: 1.0.0-design-only
+  description: |
+    Design-only OpenAPI 3.1 contract for Web (React + Vite) and Mobile (Flutter) clients
+    communicating with the Java 21 + Spring Boot 4.1.x Business Backend.
+    All HTTP errors conform to RFC 9457 Problem Details (application/problem+json).
+    STATUS: Design-Only (Phase 0) — Not yet implemented in runtime code.
+  contact:
+    name: NOVA AIoT Architecture Team
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: https://api.nova.local/api/v1
+    description: Production / Staging Gateway (Planned)
+  - url: http://localhost:8080/api/v1
+    description: Local Development Server (Planned)
+
+tags:
+  - name: Health
+  - name: Auth
+  - name: Users
+  - name: Robots
+  - name: Devices
+  - name: Conversations
+  - name: Learning
+  - name: Reminders
+
+security:
+  - bearerAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getPublicHealth
+      summary: Check backend service liveness and readiness
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: registerUser
+      summary: Register a new user and tenant workspace
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: User registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: loginUser
+      summary: Authenticate user and issue JWT access and refresh tokens
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshAuthToken
+      summary: Rotate refresh token and issue a new access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Token refreshed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthTokensResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logoutUser
+      summary: Revoke current refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '204':
+          description: Logged out
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /users/me:
+    get:
+      tags: [Users]
+      operationId: getCurrentUserProfile
+      summary: Get authenticated user profile and tenant metadata
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /robots:
+    get:
+      tags: [Robots]
+      operationId: listRobots
+      summary: List robots belonging to the current tenant
+      responses:
+        '200':
+          description: Robot list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RobotListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /robots/pairing-tokens:
+    post:
+      tags: [Robots]
+      operationId: createRobotPairingToken
+      summary: Generate a short-lived one-time pairing code for a robot
+      responses:
+        '201':
+          description: Pairing token created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PairingTokenResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /robots/provision:
+    post:
+      tags: [Robots]
+      operationId: provisionRobot
+      summary: Bind a physical or simulated robot using a one-time pairing code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RobotProvisionRequest'
+      responses:
+        '200':
+          description: Robot provisioned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RobotProvisionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /devices:
+    get:
+      tags: [Devices]
+      operationId: listIotDevices
+      summary: List IoT devices in the authenticated tenant
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Paginated IoT device list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IotDevicePageResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+    post:
+      tags: [Devices]
+      operationId: registerIotDevice
+      summary: Register a new IoT device or simulator node
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateIotDeviceRequest'
+      responses:
+        '201':
+          description: Device registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IotDeviceResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /devices/{deviceId}/commands:
+    post:
+      tags: [Devices]
+      operationId: sendIotDeviceCommand
+      summary: Dispatch an idempotent MQTT command to an owned IoT device
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeviceCommandRequest'
+      responses:
+        '202':
+          description: Command accepted and dispatched via MQTT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceCommandResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /conversations:
+    get:
+      tags: [Conversations]
+      operationId: listConversations
+      summary: List user conversations
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Paginated conversations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationPageResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+    post:
+      tags: [Conversations]
+      operationId: createConversation
+      summary: Create a new conversation session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateConversationRequest'
+      responses:
+        '201':
+          description: Conversation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /conversations/{conversationId}/messages:
+    post:
+      tags: [Conversations]
+      operationId: postConversationMessage
+      summary: Send a text turn to NOVA AI and validate/execute any proposed tool calls
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendMessageRequest'
+      responses:
+        '200':
+          description: Assistant reply with executed tool results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageTurnResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /learning/pomodoros:
+    post:
+      tags: [Learning]
+      operationId: startPomodoroSession
+      summary: Start a new Pomodoro focus session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartPomodoroRequest'
+      responses:
+        '201':
+          description: Pomodoro session started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PomodoroSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /learning/pomodoros/{sessionId}/pause:
+    post:
+      tags: [Learning]
+      operationId: pausePomodoroSession
+      summary: Pause an active Pomodoro session
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Pomodoro session paused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PomodoroSessionResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /learning/reminders:
+    get:
+      tags: [Reminders]
+      operationId: listReminders
+      summary: List active learning reminders
+      responses:
+        '200':
+          description: Reminder list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+    post:
+      tags: [Reminders]
+      operationId: createReminder
+      summary: Create a scheduled reminder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReminderRequest'
+      responses:
+        '201':
+          description: Reminder created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReminderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    SizeParam:
+      name: size
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  responses:
+    BadRequestProblem:
+      description: Validation or malformed request error (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    UnauthorizedProblem:
+      description: Missing or invalid authentication credentials (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    ForbiddenProblem:
+      description: Authenticated user lacks permission or ownership (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFoundProblem:
+      description: Resource not found (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    ConflictProblem:
+      description: Resource state or uniqueness conflict (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    ProblemDetail:
+      type: object
+      description: RFC 9457 Problem Details for HTTP APIs
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        requestId:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        errorCode:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string
+
+    HealthResponse:
+      type: object
+      required: [status, service, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [UP, DEGRADED, DOWN]
+        service:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
+        displayName:
+          type: string
+          minLength: 2
+          maxLength: 80
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+
+    RefreshTokenRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+
+    AuthTokensResponse:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresInSeconds]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        tokenType:
+          type: string
+          enum: [Bearer]
+        expiresInSeconds:
+          type: integer
+
+    UserProfileResponse:
+      type: object
+      required: [id, tenantId, email, displayName, roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+
+    RobotResponse:
+      type: object
+      required: [id, name, hardwareUid, status, emotionState]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        hardwareUid:
+          type: string
+        status:
+          type: string
+          enum: [ONLINE, OFFLINE, IDLE, LISTENING, THINKING, SPEAKING, ERROR]
+        emotionState:
+          type: string
+        lastSeenAt:
+          type: string
+          format: date-time
+
+    RobotListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RobotResponse'
+
+    PairingTokenResponse:
+      type: object
+      required: [pairingCode, expiresAt]
+      properties:
+        pairingCode:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    RobotProvisionRequest:
+      type: object
+      required: [hardwareUid, pairingCode, firmwareVersion]
+      properties:
+        hardwareUid:
+          type: string
+        pairingCode:
+          type: string
+        firmwareVersion:
+          type: string
+        name:
+          type: string
+
+    RobotProvisionResponse:
+      type: object
+      required: [robotId, tenantId, deviceToken, mqttBrokerHost, mqttTlsPort]
+      properties:
+        robotId:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        deviceToken:
+          type: string
+        mqttBrokerHost:
+          type: string
+        mqttTlsPort:
+          type: integer
+
+    CreateIotDeviceRequest:
+      type: object
+      required: [deviceCode, name, deviceType]
+      properties:
+        deviceCode:
+          type: string
+        name:
+          type: string
+        deviceType:
+          type: string
+          enum: [LIGHT, FAN, PLUG, SENSOR]
+        roomName:
+          type: string
+
+    IotDeviceResponse:
+      type: object
+      required: [id, deviceCode, name, deviceType, connectivityStatus, currentState]
+      properties:
+        id:
+          type: string
+          format: uuid
+        deviceCode:
+          type: string
+        name:
+          type: string
+        deviceType:
+          type: string
+          enum: [LIGHT, FAN, PLUG, SENSOR]
+        connectivityStatus:
+          type: string
+          enum: [ONLINE, OFFLINE]
+        currentState:
+          type: object
+          additionalProperties: true
+
+    IotDevicePageResponse:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/IotDeviceResponse'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    DeviceCommandRequest:
+      type: object
+      required: [action]
+      properties:
+        action:
+          type: string
+          enum: [TURN_ON, TURN_OFF, SET_BRIGHTNESS, SET_SPEED]
+        parameters:
+          type: object
+          additionalProperties: true
+
+    DeviceCommandResponse:
+      type: object
+      required: [commandId, deviceId, status, dispatchedAt]
+      properties:
+        commandId:
+          type: string
+          format: uuid
+        deviceId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING_ACK, ACKNOWLEDGED, TIMEOUT, FAILED]
+        dispatchedAt:
+          type: string
+          format: date-time
+
+    CreateConversationRequest:
+      type: object
+      properties:
+        title:
+          type: string
+
+    ConversationResponse:
+      type: object
+      required: [id, title, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    ConversationPageResponse:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationResponse'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+        totalPages:
+          type: integer
+
+    SendMessageRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+          minLength: 1
+          maxLength: 4000
+
+    ExecutedToolOutcome:
+      type: object
+      required: [toolName, outcome]
+      properties:
+        toolName:
+          type: string
+        outcome:
+          type: string
+          enum: [SUCCESS, DENIED, FAILED, TIMEOUT]
+        detail:
+          type: string
+
+    MessageTurnResponse:
+      type: object
+      required: [messageId, conversationId, assistantReply, executedTools, createdAt]
+      properties:
+        messageId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        assistantReply:
+          type: string
+        executedTools:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExecutedToolOutcome'
+        createdAt:
+          type: string
+          format: date-time
+
+    StartPomodoroRequest:
+      type: object
+      required: [workMinutes, breakMinutes]
+      properties:
+        workMinutes:
+          type: integer
+          minimum: 5
+          maximum: 120
+        breakMinutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+        label:
+          type: string
+
+    PomodoroSessionResponse:
+      type: object
+      required: [id, workMinutes, breakMinutes, status, startedAt, endsAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        workMinutes:
+          type: integer
+        breakMinutes:
+          type: integer
+        status:
+          type: string
+          enum: [CREATED, RUNNING, PAUSED, COMPLETED, CANCELLED]
+        startedAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+
+    CreateReminderRequest:
+      type: object
+      required: [title, scheduledAt]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        scheduledAt:
+          type: string
+          format: date-time
+        recurrenceRule:
+          type: string
+
+    ReminderResponse:
+      type: object
+      required: [id, title, scheduledAt, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        scheduledAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [ACTIVE, TRIGGERED, CANCELLED]
+
+    ReminderListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReminderResponse'

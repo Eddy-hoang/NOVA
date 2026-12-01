@@ -1,0 +1,545 @@
+openapi: 3.1.0
+info:
+  title: NOVA AIoT Internal AI Engine API
+  version: 1.0.0-design-only
+  description: |
+    Design-only OpenAPI 3.1 contract for internal service-to-service communication
+    from Java 21 Spring Boot Business Backend to Python FastAPI AI Engine.
+    Python MUST NOT execute IoT actions directly; it returns structured ProposedToolCall items
+    for Java to validate (ownership, RBAC, schema, allowlist) and execute.
+    All HTTP errors conform to RFC 9457 Problem Details (application/problem+json).
+    STATUS: Design-Only (Phase 0) — Not yet implemented in runtime code.
+  contact:
+    name: NOVA AIoT Architecture Team
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: http://ai-engine:8000/internal/v1
+    description: Docker Compose Internal Network (Planned)
+  - url: http://localhost:8000/internal/v1
+    description: Local Loopback Development (Planned)
+
+tags:
+  - name: InternalHealth
+  - name: Speech
+  - name: Orchestrator
+  - name: RAG
+  - name: Vision
+
+security:
+  - internalServiceAuth: []
+
+paths:
+  /health:
+    get:
+      tags: [InternalHealth]
+      operationId: getInternalAiHealth
+      summary: Report Python AI Engine health and active provider mode
+      security: []
+      responses:
+        '200':
+          description: AI Engine status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InternalHealthResponse'
+
+  /speech/stt:
+    post:
+      tags: [Speech]
+      operationId: transcribeAudioPhaseA
+      summary: Transcribe a Phase A Push-to-Talk audio payload into text
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SttRequest'
+      responses:
+        '200':
+          description: Transcription result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SttResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '504':
+          $ref: '#/components/responses/GatewayTimeoutProblem'
+
+  /speech/tts:
+    post:
+      tags: [Speech]
+      operationId: synthesizeSpeech
+      summary: Synthesize text into 16kHz PCM or WAV audio for Robot playback
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TtsRequest'
+      responses:
+        '200':
+          description: Synthesized audio payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TtsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /orchestrator/turn:
+    post:
+      tags: [Orchestrator]
+      operationId: planOrchestratorTurn
+      summary: Generate natural language response and structured ProposedToolCalls
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrchestratorTurnRequest'
+      responses:
+        '200':
+          description: Turn plan generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrchestratorTurnResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '504':
+          $ref: '#/components/responses/GatewayTimeoutProblem'
+
+  /rag/documents:
+    post:
+      tags: [RAG]
+      operationId: ingestRagDocument
+      summary: Parse, chunk, and embed a learning document into PostgreSQL schema ai
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagIngestRequest'
+      responses:
+        '200':
+          description: Document indexed into schema ai
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagIngestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /rag/documents/{externalDocumentId}:
+    delete:
+      tags: [RAG]
+      operationId: deleteRagDocument
+      summary: Propagate document deletion from schema core to schema ai
+      parameters:
+        - name: externalDocumentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: tenantId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/RequestIdHeader'
+      responses:
+        '204':
+          description: Vectors deleted from schema ai
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /rag/query:
+    post:
+      tags: [RAG]
+      operationId: queryRagChunks
+      summary: Retrieve top-k semantic chunks for a tenant-scoped query
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RagQueryRequest'
+      responses:
+        '200':
+          description: Retrieved citations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagQueryResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /vision/analyze:
+    post:
+      tags: [Vision]
+      operationId: analyzeVisionImage
+      summary: Run OCR or visual question answering on an uploaded/captured frame
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisionAnalyzeRequest'
+      responses:
+        '200':
+          description: Vision analysis output
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisionAnalyzeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+components:
+  securitySchemes:
+    internalServiceAuth:
+      type: apiKey
+      in: header
+      name: X-Internal-Auth
+      description: Signed short-lived internal service JWT issued by Spring Boot backend
+
+  parameters:
+    RequestIdHeader:
+      name: X-Request-Id
+      in: header
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKeyHeader:
+      name: X-Idempotency-Key
+      in: header
+      required: false
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequestProblem:
+      description: Invalid request payload (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    UnauthorizedProblem:
+      description: Invalid internal service auth token (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    GatewayTimeoutProblem:
+      description: Upstream AI provider timeout (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    ProblemDetail:
+      type: object
+      description: RFC 9457 Problem Details for HTTP APIs
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        requestId:
+          type: string
+        errorCode:
+          type: string
+
+    InternalHealthResponse:
+      type: object
+      required: [status, providerMode, pythonVersion]
+      properties:
+        status:
+          type: string
+          enum: [UP, DEGRADED]
+        providerMode:
+          type: string
+          enum: [mock, cloud, local]
+        pythonVersion:
+          type: string
+        computeProfile:
+          type: string
+          enum: [cpu, cuda]
+
+    SttRequest:
+      type: object
+      required: [sessionId, audioBase64, sampleRateHz, format, languageHint]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        audioBase64:
+          type: string
+        sampleRateHz:
+          type: integer
+          enum: [16000]
+        format:
+          type: string
+          enum: [PCM_S16LE, WAV]
+        languageHint:
+          type: string
+          default: vi
+
+    SttResponse:
+      type: object
+      required: [sessionId, text, confidence, provider]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        text:
+          type: string
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+        provider:
+          type: string
+
+    TtsRequest:
+      type: object
+      required: [text, language, targetSampleRateHz]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        language:
+          type: string
+          default: vi
+        targetSampleRateHz:
+          type: integer
+          enum: [16000]
+        emotion:
+          type: string
+
+    TtsResponse:
+      type: object
+      required: [audioBase64, sampleRateHz, format, durationMs]
+      properties:
+        audioBase64:
+          type: string
+        sampleRateHz:
+          type: integer
+        format:
+          type: string
+          enum: [PCM_S16LE, WAV]
+        durationMs:
+          type: integer
+
+    DeviceContextSummary:
+      type: object
+      required: [deviceId, name, deviceType, currentState]
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        deviceType:
+          type: string
+        currentState:
+          type: object
+          additionalProperties: true
+
+    ConversationTurnItem:
+      type: object
+      required: [role, content]
+      properties:
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+
+    ProposedToolCall:
+      type: object
+      required: [callId, toolName, arguments]
+      properties:
+        callId:
+          type: string
+        toolName:
+          type: string
+        arguments:
+          type: object
+          additionalProperties: true
+
+    OrchestratorTurnRequest:
+      type: object
+      required: [tenantId, userId, conversationId, userText, recentHistory, allowedDevices]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        conversationId:
+          type: string
+          format: uuid
+        userText:
+          type: string
+        recentHistory:
+          type: array
+          items:
+            $ref: '#/components/schemas/ConversationTurnItem'
+        allowedDevices:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceContextSummary'
+        useRag:
+          type: boolean
+          default: false
+
+    OrchestratorTurnResponse:
+      type: object
+      required: [assistantDraftText, proposedTools, suggestedEmotion]
+      properties:
+        assistantDraftText:
+          type: string
+        proposedTools:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProposedToolCall'
+        suggestedEmotion:
+          type: string
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/RagCitation'
+
+    RagIngestRequest:
+      type: object
+      required: [externalDocumentId, tenantId, title, contentText]
+      properties:
+        externalDocumentId:
+          type: string
+          format: uuid
+        tenantId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        contentText:
+          type: string
+
+    RagIngestResponse:
+      type: object
+      required: [externalDocumentId, chunkCount, embeddingModel]
+      properties:
+        externalDocumentId:
+          type: string
+          format: uuid
+        chunkCount:
+          type: integer
+        embeddingModel:
+          type: string
+
+    RagQueryRequest:
+      type: object
+      required: [tenantId, query, topK]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        query:
+          type: string
+        topK:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 5
+
+    RagCitation:
+      type: object
+      required: [externalDocumentId, title, chunkIndex, score, snippet]
+      properties:
+        externalDocumentId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        chunkIndex:
+          type: integer
+        score:
+          type: number
+        snippet:
+          type: string
+
+    RagQueryResponse:
+      type: object
+      required: [citations]
+      properties:
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/RagCitation'
+
+    VisionAnalyzeRequest:
+      type: object
+      required: [tenantId, imageBase64, mode]
+      properties:
+        tenantId:
+          type: string
+          format: uuid
+        imageBase64:
+          type: string
+        mode:
+          type: string
+          enum: [OCR, VQA]
+        prompt:
+          type: string
+
+    VisionAnalyzeResponse:
+      type: object
+      required: [extractedText, summary]
+      properties:
+        extractedText:
+          type: string
+        summary:
+          type: string

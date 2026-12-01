@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nova.aiot.local/schemas/mqtt-telemetry.schema.json",
+  "title": "NOVA MQTT Device Telemetry Payload (Design-Only)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "deviceId", "metrics", "recordedAt"],
+  "properties": {
+    "version": { "type": "string", "const": "1.0" },
+    "deviceId": { "type": "string", "format": "uuid" },
+    "rssiDbm": { "type": "integer", "minimum": -120, "maximum": 0 },
+    "uptimeSeconds": { "type": "integer", "minimum": 0 },
+    "metrics": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": ["number", "string", "boolean"]
+      }
+    },
+    "recordedAt": { "type": "string", "format": "date-time" }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nova.aiot.local/schemas/ws-audio-control.schema.json",
+  "title": "NOVA WebSocket Audio Control Message (Design-Only)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "type", "sessionId", "timestamp"],
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "type": {
+      "type": "string",
+      "enum": [
+        "AUDIO_START",
+        "AUDIO_END",
+        "AUDIO_CANCEL",
+        "BARGE_IN",
+        "TTS_START",
+        "TTS_END",
+        "AUDIO_ERROR"
+      ]
+    },
+    "sessionId": { "type": "string", "format": "uuid" },
+    "phase": { "type": "string", "enum": ["PHASE_A_PTT", "PHASE_B_STREAMING"] },
+    "sampleRateHz": { "type": "integer", "enum": [16000] },
+    "codec": { "type": "string", "enum": ["PCM_S16LE", "OPUS"] },
+    "channels": { "type": "integer", "const": 1 },
+    "errorCode": {
+      "type": "string",
+      "enum": [
+        "AUDIO_UNAUTHORIZED",
+        "AUDIO_RATE_LIMITED",
+        "AUDIO_BUFFER_OVERFLOW",
+        "AUDIO_UNSUPPORTED_FORMAT",
+        "AUDIO_STT_FAILED",
+        "AUDIO_SESSION_CANCELLED"
+      ]
+    },
+    "errorMessage": { "type": "string" },
+    "timestamp": { "type": "string", "format": "date-time" }
+  }
+}

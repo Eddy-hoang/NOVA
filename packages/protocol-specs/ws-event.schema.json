@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nova.aiot.local/schemas/ws-event.schema.json",
+  "title": "NOVA WebSocket Realtime Event Envelope (Design-Only)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "eventId", "eventType", "tenantId", "occurredAt", "payload"],
+  "properties": {
+    "version": { "type": "string", "const": "1.0" },
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "DEVICE_STATE_UPDATED",
+        "POMODORO_TICK",
+        "POMODORO_STATE_CHANGED",
+        "CONVERSATION_MESSAGE_APPENDED",
+        "ROBOT_EMOTION_CHANGED",
+        "REMINDER_TRIGGERED",
+        "ERROR"
+      ]
+    },
+    "tenantId": { "type": "string", "format": "uuid" },
+    "requestId": { "type": "string", "format": "uuid" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "payload": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nova.aiot.local/schemas/mqtt-command.schema.json",
+  "title": "NOVA MQTT Device Command Payload (Design-Only)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "commandId", "deviceId", "action", "issuedAt"],
+  "properties": {
+    "version": { "type": "string", "const": "1.0" },
+    "commandId": { "type": "string", "format": "uuid" },
+    "correlationId": { "type": "string", "format": "uuid" },
+    "deviceId": { "type": "string", "format": "uuid" },
+    "action": {
+      "type": "string",
+      "enum": ["TURN_ON", "TURN_OFF", "SET_BRIGHTNESS", "SET_SPEED", "SYNC_STATE"]
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "ttlSeconds": { "type": "integer", "minimum": 1, "maximum": 300, "default": 15 }
+  }
+}

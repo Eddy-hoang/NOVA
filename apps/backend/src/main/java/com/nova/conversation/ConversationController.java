@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -55,16 +56,19 @@ public class ConversationController {
     public MessageTurnResponse sendMessage(
             Authentication auth,
             @PathVariable UUID conversationId,
+            @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody SendMessageRequest request) {
-        return conversationService.sendMessage(CurrentUser.from(auth), conversationId, request);
+        return conversationService.sendMessage(
+                CurrentUser.from(auth), conversationId, request, idempotencyKey);
     }
 
     @PostMapping("/{conversationId}/voice-turn")
     public VoiceTurnResponse voiceTurn(
             Authentication auth,
             @PathVariable UUID conversationId,
+            @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody VoiceTurnRequest request) {
         return conversationService.processVoiceTurn(
-                CurrentUser.from(auth), conversationId, request);
+                CurrentUser.from(auth), conversationId, request, idempotencyKey);
     }
 }

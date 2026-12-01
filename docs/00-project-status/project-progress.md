@@ -1,7 +1,7 @@
 # Project Progress Tracker — NOVA AIoT
 
 > **Cập nhật lần cuối:** 2026-12-01  
-> **Pha hiện tại:** **Phase 3 — Python AI Engine & Voice MVP (Phase A)** *(Partially Complete — Pending Phase 3 Review Gate)*
+> **Pha hiện tại:** **Phase 3.1 — Real AI Provider Integration, Hardening & Evaluation** *(Partially Complete — Pending API Keys / Model Downloads Before Phase 4)*
 
 ---
 
@@ -12,7 +12,8 @@
 | **Phase 0** | Architecture, Documentation and Contracts | **Completed (Conditional Approval)** | 100% | Architecture Review Gate *(Approved)* |
 | **Phase 1** | Hardware Verification & Development Environment | **Partially Complete (Conditional Approval)** | ~75% | Hardware & Env Gate *(Approved)* |
 | **Phase 2** | Java Backend Foundation & Device Simulator | **Completed (Approved)** | 100% | Core Backend & MQTT Gate *(Approved)* |
-| **Phase 3** | Python AI Engine & Voice MVP (Phase A) | **Partially Complete (Mock E2E Verified)** | ~85% | **Voice MVP Simulator Gate *(Pending Review)*** |
+| **Phase 3** | Python AI Engine & Voice MVP (Phase A) | **Completed (Mock Integration Verified)** | 100% | Voice MVP Simulator Gate *(Approved)* |
+| **Phase 3.1** | Real AI Provider Integration, Hardening & Eval | **Partially Complete (Pending Keys / Models)** | ~75% | **Real AI Voice Gate *(Pending Review)*** |
 | **Phase 4** | ESP32 Robot Integration | Not Started | 0% | Hardware Voice E2E Gate |
 | **Phase 5** | Web Application (React + Vite + TS) | Not Started | 0% | Web Dashboard Gate |
 | **Phase 6** | Mobile Application (Flutter + Riverpod) | Not Started | 0% | Mobile MVP Gate |
@@ -35,3 +36,8 @@
   - Triển khai Java `Flyway V3` (`core.conversations`, `core.messages`), `com.nova.integration.ai`, `com.nova.conversation`, và cổng bảo vệ `AiToolExecutionGateway` (**5/5 Testcontainers Suites PASSED**).
   - Chạy thông suốt **E2E 27 bước Phase 3** (`tests/e2e_phase3.py`) + **Hồi quy 21 bước Phase 2** (`tests/e2e_phase2.py`) ở chế độ Mock (`Text p50=59.5ms`, `Voice Phase A p50=95.7ms`). Real Cloud/Local AI Providers giữ trạng thái *Blocked* do chưa có API key / chưa bật tải model.
   - Chi tiết: [phase-3-completion-report.md](./phase-3-completion-report.md).
+- **2026-12-01 (Phase 3.1 — Partially Complete, Pending API Keys / Model Downloads):**
+  - Cài đặt & kiểm chứng wheel Python 3.13.5 cho `faster-whisper 1.2.1` (`ctranslate2 4.9.1`) và `piper-tts 1.8.0` (`onnxruntime 1.32.0`); giữ nguyên Python 3.13.5.
+  - Bổ sung chọn provider độc lập (`LLM_PROVIDER`, `STT_PROVIDER`, `TTS_PROVIDER`), `PiperVietnameseTTSProvider`, `GoogleCloudTTSProvider`, Native Tool Calling cho Gemini/OpenAI, JWT `aud=nova-ai-engine`, timeout tách biệt STT/LLM/TTS, body guard 2 MB và `X-Idempotency-Key`.
+  - Hoàn thiện bộ eval 55 tình huống tiếng Việt (`67.27%` intent trên Mock), benchmark `30+30` lượt kèm đo RAM trọn cây tiến trình Python (`75.43 MB`), và [voice_client.py](../../tools/voice-demo/voice_client.py).
+  - Chi tiết & hướng dẫn nạp key/model: [phase-3.1-completion-report.md](./phase-3.1-completion-report.md).

@@ -26,7 +26,9 @@ public class AiEngineClient {
     private final AiEngineProperties props;
     private final InternalServiceJwtService jwtService;
     private final ObjectMapper objectMapper;
-    private final RestClient restClient;
+    private final RestClient sttClient;
+    private final RestClient llmClient;
+    private final RestClient ttsClient;
 
     public AiEngineClient(
             AiEngineProperties props,
@@ -36,28 +38,35 @@ public class AiEngineClient {
         this.jwtService = jwtService;
         this.objectMapper = objectMapper;
 
+        String normalizedBase =
+                props.getBaseUrl().endsWith("/")
+                        ? props.getBaseUrl().substring(0, props.getBaseUrl().length() - 1)
+                        : props.getBaseUrl();
+
         HttpClient httpClient =
                 HttpClient.newBuilder()
                         .version(HttpClient.Version.HTTP_1_1)
                         .connectTimeout(Duration.ofMillis(props.getConnectTimeoutMs()))
                         .build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofMillis(props.getReadTimeoutMs()));
 
-        String normalizedBase =
-                props.getBaseUrl().endsWith("/")
-                        ? props.getBaseUrl().substring(0, props.getBaseUrl().length() - 1)
-                        : props.getBaseUrl();
-        this.restClient =
-                RestClient.builder()
-                        .baseUrl(normalizedBase)
-                        .requestFactory(requestFactory)
-                        .build();
+        this.sttClient =
+                buildClient(httpClient, normalizedBase, props.getSttReadTimeoutMs());
+        this.llmClient =
+                buildClient(httpClient, normalizedBase, props.getLlmReadTimeoutMs());
+        this.ttsClient =
+                buildClient(httpClient, normalizedBase, props.getTtsReadTimeoutMs());
+    }
+
+    private static RestClient buildClient(HttpClient httpClient, String baseUrl, int readTimeoutMs) {
+        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
+        requestFactory.setReadTimeout(Duration.ofMillis(readTimeoutMs));
+        return RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory).build();
     }
 
     public AiEngineDtos.OrchestratorTurnResponse orchestrateTurn(
             AiEngineDtos.OrchestratorTurnRequest request) {
         return postInternal(
+                llmClient,
                 "/internal/v1/orchestrator/turn",
                 request,
                 AiEngineDtos.OrchestratorTurnResponse.class);
@@ -66,20 +75,30 @@ public class AiEngineClient {
     public AiEngineDtos.OrchestratorRespondResponse synthesizeToolResponse(
             AiEngineDtos.OrchestratorRespondRequest request) {
         return postInternal(
+                llmClient,
                 "/internal/v1/orchestrator/respond",
                 request,
                 AiEngineDtos.OrchestratorRespondResponse.class);
     }
 
     public AiEngineDtos.SttResponse transcribeSpeech(AiEngineDtos.SttRequest request) {
-        return postInternal("/internal/v1/speech/stt", request, AiEngineDtos.SttResponse.class);
+        return postInternal(
+                sttClient,
+                "/internal/v1/speech/stt",
+                request,
+                AiEngineDtos.SttResponse.class);
     }
 
     public AiEngineDtos.TtsResponse synthesizeSpeech(AiEngineDtos.TtsRequest request) {
-        return postInternal("/internal/v1/speech/tts", request, AiEngineDtos.TtsResponse.class);
+        return postInternal(
+                ttsClient,
+                "/internal/v1/speech/tts",
+                request,
+                AiEngineDtos.TtsResponse.class);
     }
 
-    private <T> T postInternal(String path, Object body, Class<T> responseType) {
+    private <T> T postInternal(
+            RestClient client, String path, Object body, Class<T> responseType) {
         if (!props.isEnabled()) {
             throw new ApiException(
                     HttpStatus.SERVICE_UNAVAILABLE,
@@ -108,8 +127,7 @@ public class AiEngineClient {
 
         try {
             T response =
-                    restClient
-                            .post()
+                    client.post()
                             .uri(path)
                             .contentType(MediaType.APPLICATION_JSON)
                             .accept(MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON)
@@ -152,13 +170,21 @@ public class AiEngineClient {
     private ApiException mapHttpError(RestClientResponseException ex) {
         int code = ex.getStatusCode().value();
         String detail = extractProblemDetail(ex.getResponseBodyAsString());
-        if (code == 400 || code == 422) {
+        if (code == 400 || code == 413 || code == 422) {
             return new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "INVALID_AI_INPUT",
                     "Invalid Request",
                     "validation-error",
                     detail != null ? detail : "AI Engine rejected the input payload.");
+        }
+        if (code == 429) {
+            return new ApiException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "AI_PROVIDER_RATE_LIMITED",
+                    "AI Provider Rate Limited",
+                    "rate-limited",
+                    detail != null ? detail : "Upstream AI provider rate limit exceeded.");
         }
         if (code == 504) {
             return new ApiException(
@@ -175,6 +201,14 @@ public class AiEngineClient {
                     "AI Engine Auth Failed",
                     "bad-gateway",
                     "Internal service authentication with AI Engine failed.");
+        }
+        if (code == 502) {
+            return new ApiException(
+                    HttpStatus.BAD_GATEWAY,
+                    "AI_PROVIDER_ERROR",
+                    "Upstream AI Provider Error",
+                    "bad-gateway",
+                    detail != null ? detail : "Upstream AI provider returned an error.");
         }
         return new ApiException(
                 HttpStatus.SERVICE_UNAVAILABLE,

@@ -43,7 +43,7 @@ public final class ConversationDtos {
     public record ConversationMessageListResponse(List<ConversationMessageDto> items) {}
 
     public record VoiceTurnRequest(
-            @NotBlank String audioBase64,
+            @NotBlank @Size(max = 1450000) String audioBase64,
             @NotBlank @Pattern(regexp = "WAV|PCM_S16LE") String format,
             @Min(16000) @Max(16000) int sampleRateHz,
             @Min(1) @Max(1) Integer channels,

@@ -324,12 +324,22 @@ components:
           enum: [UP, DEGRADED]
         providerMode:
           type: string
-          enum: [mock, cloud, local]
+          enum: [mock, hybrid, cloud, local]
         pythonVersion:
           type: string
         computeProfile:
           type: string
           enum: [cpu, cuda]
+        llmProvider:
+          type: string
+        sttProvider:
+          type: string
+        ttsProvider:
+          type: string
+        capabilities:
+          type: object
+          additionalProperties:
+            type: object
 
     SttRequest:
       type: object

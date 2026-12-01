@@ -15,10 +15,15 @@ from app.core.config import get_settings
 from app.main import create_app
 
 
-def _make_internal_token(secret: str = "CHANGE_ME_INTERNAL_SERVICE_SECRET", expired: bool = False) -> str:
+def _make_internal_token(
+    secret: str = "CHANGE_ME_INTERNAL_SERVICE_SECRET",
+    expired: bool = False,
+    audience: str = "nova-ai-engine",
+) -> str:
     now = int(time.time())
     payload = {
         "iss": "nova-aiot-backend",
+        "aud": audience,
         "sub": "nova-backend",
         "iat": now,
         "exp": now - 60 if expired else now + 120,
@@ -146,3 +151,41 @@ def test_health_auth_enforcement_and_orchestrator_flow(monkeypatch) -> None:
     assert tts.status_code == 200
     assert tts.json()["simulated"] is True
     assert len(base64.b64decode(tts.json()["audioBase64"])) > 44
+
+    # 6. Wrong audience rejected (401)
+    bad_aud = client.post(
+        "/internal/v1/speech/tts",
+        headers={"X-Internal-Auth": f"Bearer {_make_internal_token(audience='wrong-service')}"},
+        json={"text": "test", "language": "vi"},
+    )
+    assert bad_aud.status_code == 401
+    assert bad_aud.json()["errorCode"] == "INTERNAL_AUTH_INVALID"
+
+    # 7. Oversized HTTP body rejected before JSON parse (413)
+    huge_payload = '{"sessionId":"' + str(uuid4()) + '","audioBase64":"' + ("A" * 2_200_000) + '","sampleRateHz":16000,"format":"WAV"}'
+    too_big = client.post(
+        "/internal/v1/speech/stt",
+        headers={**auth_headers, "Content-Type": "application/json"},
+        content=huge_payload,
+    )
+    assert too_big.status_code == 413
+    assert too_big.json()["errorCode"] == "AUDIO_BODY_TOO_LARGE"
+
+
+def test_independent_provider_readiness_reports_degraded_without_keys(monkeypatch) -> None:
+    monkeypatch.setenv("LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("STT_PROVIDER", "mock")
+    monkeypatch.setenv("TTS_PROVIDER", "piper")
+    get_settings.cache_clear()
+    app = create_app()
+    client = TestClient(app)
+
+    h = client.get("/internal/v1/health")
+    assert h.status_code == 200
+    body = h.json()
+    assert body["status"] == "DEGRADED"
+    assert body["capabilities"]["llm"]["ready"] is False
+    assert body["capabilities"]["stt"]["ready"] is True
+    assert body["capabilities"]["tts"]["ready"] is False
+    get_settings.cache_clear()

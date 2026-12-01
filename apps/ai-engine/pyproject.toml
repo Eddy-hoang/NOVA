@@ -29,6 +29,7 @@ cloud = [
 ]
 local-speech = [
     "faster-whisper>=1.1.0",
+    "piper-tts>=1.3.0",
 ]
 dev = [
     "ruff>=0.9.0",

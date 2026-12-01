@@ -308,6 +308,60 @@ class ConversationAndAiToolIntegrationTest {
                 .andExpect(jsonPath("$.sampleRateHz").value(16000))
                 .andExpect(jsonPath("$.audioBase64").isNotEmpty());
 
+        // 7b. X-Idempotency-Key duplicate prevention & conflict guard
+        PUBLISHED_MQTT.clear();
+        String idemKey = UUID.randomUUID().toString();
+        MvcResult firstIdem =
+                mockMvc.perform(
+                                post("/api/v1/conversations/" + convA + "/messages")
+                                        .header("Authorization", "Bearer " + ownerA.token())
+                                        .header("X-Idempotency-Key", idemKey)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"content\":\"Bật đèn học giúp tôi\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String firstMsgId =
+                objectMapper.readTree(firstIdem.getResponse().getContentAsString()).get("messageId").asText();
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .header("X-Idempotency-Key", idemKey)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"content\":\"Bật đèn học giúp tôi\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.messageId").value(firstMsgId));
+        assertThat(PUBLISHED_MQTT).hasSize(1);
+
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .header("X-Idempotency-Key", idemKey)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"content\":\"Nội dung khác\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.errorCode").value("IDEMPOTENCY_KEY_REUSED"));
+
+        // 7c. Upstream 429 rate-limit mapped cleanly
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/messages")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"content\":\"[SIMULATE_RATE_LIMIT]\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.errorCode").value("AI_PROVIDER_RATE_LIMITED"));
+
+        // 7d. Oversized base64 rejected cleanly by Bean Validation before hitting Python
+        String oversizedB64 = "A".repeat(1_450_005);
+        mockMvc.perform(
+                        post("/api/v1/conversations/" + convA + "/voice-turn")
+                                .header("Authorization", "Bearer " + ownerA.token())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"audioBase64\":\""
+                                                + oversizedB64
+                                                + "\",\"format\":\"WAV\",\"sampleRateHz\":16000,\"channels\":1}"))
+                .andExpect(status().isBadRequest());
+
         // 8. Invalid audio rejected cleanly with 400 RFC 9457 ProblemDetails
         mockMvc.perform(
                         post("/api/v1/conversations/" + convA + "/voice-turn")
@@ -318,12 +372,12 @@ class ConversationAndAiToolIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("INVALID_AI_INPUT"));
 
-        // Verify persisted message history & audit records
+        // Verify persisted message history & audit records (14 baseline + 2 from idempotent turn = 16)
         mockMvc.perform(
                         get("/api/v1/conversations/" + convA + "/messages")
                                 .header("Authorization", "Bearer " + ownerA.token()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(14));
+                .andExpect(jsonPath("$.items.length()").value(16));
 
         List<AuditLog> audits = auditLogRepository.findAll();
         assertThat(audits)
@@ -360,6 +414,15 @@ class ConversationAndAiToolIntegrationTest {
             writeJson(exchange, 401, Map.of("detail", "Missing X-Internal-Auth"));
             return;
         }
+        String[] jwtParts = authHeader.substring(7).split("\\.");
+        if (jwtParts.length == 3) {
+            JsonNode claims = STATIC_MAPPER.readTree(Base64.getUrlDecoder().decode(jwtParts[1]));
+            JsonNode aud = claims.get("aud");
+            if (aud == null || !aud.toString().contains("nova-ai-engine")) {
+                writeJson(exchange, 401, Map.of("detail", "Missing required aud=nova-ai-engine"));
+                return;
+            }
+        }
 
         byte[] rawReq = exchange.getRequestBody().readAllBytes();
         JsonNode req = STATIC_MAPPER.readTree(rawReq);
@@ -367,6 +430,10 @@ class ConversationAndAiToolIntegrationTest {
         if (path.endsWith("/orchestrator/turn")) {
             LAST_TURN_REQUEST.set(req);
             String userText = req.get("userText").asText();
+            if (userText.contains("[SIMULATE_RATE_LIMIT]")) {
+                writeJson(exchange, 429, Map.of("detail", "Simulated upstream rate limit."));
+                return;
+            }
             JsonNode devices = req.get("allowedDevices");
             String firstDeviceId =
                     devices != null && devices.size() > 0 ? devices.get(0).get("deviceId").asText() : null;

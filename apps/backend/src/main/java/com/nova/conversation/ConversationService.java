@@ -31,11 +31,14 @@ import com.nova.iot.IotDeviceService;
 import com.nova.iot.IotDeviceService.IotDevicePageResponse;
 import com.nova.robot.RobotService;
 import com.nova.security.CurrentUser;
+import com.nova.security.JwtService;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import org.slf4j.MDC;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -49,6 +52,8 @@ import tools.jackson.databind.ObjectMapper;
 public class ConversationService {
 
     private static final String DEFAULT_TITLE = "Cuộc trò chuyện mới";
+    private static final long IDEMPOTENCY_TTL_SECONDS = 600L;
+    private static final int IDEMPOTENCY_MAX_ENTRIES = 2000;
 
     private final ConversationRepository conversationRepository;
     private final ConversationMessageRepository messageRepository;
@@ -60,6 +65,8 @@ public class ConversationService {
     private final AuditService auditService;
     private final TransactionTemplate transactionTemplate;
     private final ObjectMapper objectMapper;
+    private final ConcurrentHashMap<String, IdempotencyRecord> idempotencyCache =
+            new ConcurrentHashMap<>();
 
     public ConversationService(
             ConversationRepository conversationRepository,
@@ -145,9 +152,29 @@ public class ConversationService {
 
     public MessageTurnResponse sendMessage(
             CurrentUser user, UUID conversationId, SendMessageRequest req) {
+        return sendMessage(user, conversationId, req, null);
+    }
+
+    public MessageTurnResponse sendMessage(
+            CurrentUser user,
+            UUID conversationId,
+            SendMessageRequest req,
+            String idempotencyKey) {
+        String trimmedContent = req.content().trim();
+        return executeIdempotent(
+                user,
+                conversationId,
+                "TEXT",
+                idempotencyKey,
+                JwtService.sha256Hex(trimmedContent),
+                () -> doSendMessage(user, conversationId, trimmedContent));
+    }
+
+    private MessageTurnResponse doSendMessage(
+            CurrentUser user, UUID conversationId, String trimmedContent) {
         TurnContext context = prepareTurnContext(user, conversationId);
         OrchestratorTurnExecution execution =
-                executeOrchestratorPipeline(user, conversationId, req.content().trim(), context);
+                executeOrchestratorPipeline(user, conversationId, trimmedContent, context);
 
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("provider", execution.provider());
@@ -160,7 +187,7 @@ public class ConversationService {
                 persistTurn(
                         user,
                         conversationId,
-                        req.content().trim(),
+                        trimmedContent,
                         execution.finalReply(),
                         execution.toolBatch().publicOutcomes(),
                         metadata);
@@ -189,6 +216,36 @@ public class ConversationService {
     }
 
     public VoiceTurnResponse processVoiceTurn(
+            CurrentUser user, UUID conversationId, VoiceTurnRequest req) {
+        return processVoiceTurn(user, conversationId, req, null);
+    }
+
+    public VoiceTurnResponse processVoiceTurn(
+            CurrentUser user,
+            UUID conversationId,
+            VoiceTurnRequest req,
+            String idempotencyKey) {
+        String fingerprint =
+                JwtService.sha256Hex(
+                        req.format()
+                                + ":"
+                                + req.sampleRateHz()
+                                + ":"
+                                + req.audioBase64()
+                                + ":"
+                                + (req.mockTranscriptHint() != null
+                                        ? req.mockTranscriptHint()
+                                        : ""));
+        return executeIdempotent(
+                user,
+                conversationId,
+                "VOICE",
+                idempotencyKey,
+                fingerprint,
+                () -> doProcessVoiceTurn(user, conversationId, req));
+    }
+
+    private VoiceTurnResponse doProcessVoiceTurn(
             CurrentUser user, UUID conversationId, VoiceTurnRequest req) {
         TurnContext context = prepareTurnContext(user, conversationId);
         String languageHint =
@@ -275,6 +332,66 @@ public class ConversationService {
                 execution.provider(),
                 execution.simulated() || stt.simulated() || tts.simulated(),
                 saved.assistantMessage().getCreatedAt());
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> T executeIdempotent(
+            CurrentUser user,
+            UUID conversationId,
+            String kind,
+            String idempotencyKey,
+            String payloadHash,
+            Supplier<T> action) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            return action.get();
+        }
+        String normalizedKey = idempotencyKey.trim();
+        if (normalizedKey.length() > 128) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "INVALID_IDEMPOTENCY_KEY",
+                    "Invalid Idempotency Key",
+                    "validation-error",
+                    "X-Idempotency-Key must not exceed 128 characters.");
+        }
+        String cacheKey =
+                user.tenantId()
+                        + ":"
+                        + user.userId()
+                        + ":"
+                        + conversationId
+                        + ":"
+                        + kind
+                        + ":"
+                        + normalizedKey;
+
+        Instant now = Instant.now();
+        if (idempotencyCache.size() >= IDEMPOTENCY_MAX_ENTRIES) {
+            idempotencyCache.entrySet().removeIf(e -> e.getValue().expiresAt().isBefore(now));
+            if (idempotencyCache.size() >= IDEMPOTENCY_MAX_ENTRIES) {
+                idempotencyCache.clear();
+            }
+        }
+
+        IdempotencyRecord existing = idempotencyCache.get(cacheKey);
+        if (existing != null && !existing.expiresAt().isBefore(now)) {
+            if (!existing.payloadHash().equals(payloadHash)) {
+                throw new ApiException(
+                        HttpStatus.CONFLICT,
+                        "IDEMPOTENCY_KEY_REUSED",
+                        "Idempotency Key Conflict",
+                        "conflict",
+                        "X-Idempotency-Key was already used with a different request payload.");
+            }
+            return (T) existing.response();
+        }
+
+        T result = action.get();
+        idempotencyCache.put(
+                cacheKey,
+                new IdempotencyRecord(
+                        payloadHash, result, Instant.now().plusSeconds(IDEMPOTENCY_TTL_SECONDS)));
+        return result;
     }
 
     private TurnContext prepareTurnContext(CurrentUser user, UUID conversationId) {
@@ -433,6 +550,8 @@ public class ConversationService {
             return fallback;
         }
     }
+
+    private record IdempotencyRecord(String payloadHash, Object response, Instant expiresAt) {}
 
     private static ConversationDto toConversationDto(Conversation c) {
         return new ConversationDto(c.getId(), c.getTitle(), c.getCreatedAt(), c.getUpdatedAt());

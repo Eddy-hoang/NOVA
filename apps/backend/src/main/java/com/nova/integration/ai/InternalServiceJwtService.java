@@ -4,6 +4,7 @@ import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -47,6 +48,7 @@ public class InternalServiceJwtService {
         JwtClaimsSet claims =
                 JwtClaimsSet.builder()
                         .issuer(props.getIssuer())
+                        .audience(List.of(props.getAudience()))
                         .subject("nova-backend")
                         .issuedAt(now)
                         .expiresAt(now.plusSeconds(INTERNAL_TOKEN_TTL_SECONDS))

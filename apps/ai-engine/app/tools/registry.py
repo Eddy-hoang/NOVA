@@ -1,4 +1,4 @@
-"""Allowlisted Phase 3 tool registry and strict argument validator."""
+"""Allowlisted Phase 3/3.1 tool registry and strict argument validator."""
 
 from __future__ import annotations
 
@@ -24,11 +24,21 @@ TOOL_SCHEMA_MAP: dict[str, type[BaseModel]] = {
     "robot.set_brightness": RobotSetBrightnessArgs,
 }
 
+TOOL_DESCRIPTIONS: dict[str, str] = {
+    "iot.list_devices": "List all IoT devices belonging to the current tenant.",
+    "iot.get_device_status": "Get connectivity and current state for one owned IoT device by deviceId.",
+    "iot.set_power": "Turn an owned smart IoT device ON (power=true) or OFF (power=false).",
+    "robot.get_status": "Get online status, volume, and brightness for an owned NOVA desk robot.",
+    "robot.set_volume": "Set NOVA desk robot speaker volume (0..100).",
+    "robot.set_brightness": "Set NOVA desk robot screen brightness (0..100).",
+}
+
 
 def get_allowed_tool_descriptions() -> list[dict[str, Any]]:
     return [
         {
             "name": name,
+            "description": TOOL_DESCRIPTIONS.get(name, name),
             "parameters": model.model_json_schema(),
         }
         for name, model in TOOL_SCHEMA_MAP.items()

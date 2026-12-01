@@ -44,6 +44,7 @@ public class AiToolExecutionGateway {
 
     private static final int RATE_LIMIT_WINDOW_SECONDS = 60;
     private static final int RATE_LIMIT_MAX_CALLS_PER_USER = 60;
+    private static final int MAX_RATE_LIMIT_TRACKED_USERS = 4096;
     private static final long ACK_POLL_INTERVAL_MS = 75L;
 
     private final IotDeviceService iotDeviceService;
@@ -332,6 +333,9 @@ public class AiToolExecutionGateway {
     private boolean checkAndRecordRateLimit(UUID userId) {
         Instant now = Instant.now();
         Instant cutoff = now.minusSeconds(RATE_LIMIT_WINDOW_SECONDS);
+        if (rateLimitWindows.size() >= MAX_RATE_LIMIT_TRACKED_USERS) {
+            pruneIdleRateLimitWindows(cutoff);
+        }
         Deque<Instant> timestamps =
                 rateLimitWindows.computeIfAbsent(userId, ignored -> new ArrayDeque<>());
         synchronized (timestamps) {
@@ -343,6 +347,30 @@ public class AiToolExecutionGateway {
             }
             timestamps.addLast(now);
             return true;
+        }
+    }
+
+    private void pruneIdleRateLimitWindows(Instant cutoff) {
+        rateLimitWindows
+                .entrySet()
+                .removeIf(
+                        entry -> {
+                            Deque<Instant> q = entry.getValue();
+                            synchronized (q) {
+                                while (!q.isEmpty() && q.peekFirst().isBefore(cutoff)) {
+                                    q.removeFirst();
+                                }
+                                return q.isEmpty();
+                            }
+                        });
+        if (rateLimitWindows.size() >= MAX_RATE_LIMIT_TRACKED_USERS) {
+            int toDrop = rateLimitWindows.size() - (MAX_RATE_LIMIT_TRACKED_USERS / 2);
+            for (UUID key : rateLimitWindows.keySet()) {
+                if (toDrop-- <= 0) {
+                    break;
+                }
+                rateLimitWindows.remove(key);
+            }
         }
     }
 

@@ -35,6 +35,11 @@ $requiredPhase3 = @(
     "apps/ai-engine/app/providers/mock/providers.py",
     "apps/ai-engine/app/providers/llm/cloud_adapters.py",
     "apps/ai-engine/app/providers/stt/local_whisper.py",
+    "apps/ai-engine/app/providers/tts/piper_tts.py",
+    "apps/ai-engine/app/providers/tts/google_cloud_tts.py",
+    "apps/ai-engine/eval/vietnamese_tool_eval_50.json",
+    "apps/ai-engine/eval/run_eval.py",
+    "tools/voice-demo/voice_client.py",
     "apps/ai-engine/app/orchestrator/agent.py",
     "apps/ai-engine/app/speech/audio_processor.py",
     "apps/backend/src/main/resources/db/migration/V3__add_conversations_and_messages.sql",
@@ -51,6 +56,7 @@ $requiredPhase3 = @(
     "tests/e2e_phase3.py",
     "docs/05-engineering/ai-engineering.md",
     "docs/00-project-status/phase-3-completion-report.md",
+    "docs/00-project-status/phase-3.1-completion-report.md",
     "docs/00-project-status/project-progress.md"
 )
 

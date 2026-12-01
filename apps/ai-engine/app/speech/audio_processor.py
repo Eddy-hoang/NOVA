@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import binascii
 import io
+import math
 import wave
 from dataclasses import dataclass
 
@@ -27,8 +28,19 @@ def decode_and_validate_audio(
     max_bytes: int = 1_048_576,
     max_seconds: float = 30.0,
 ) -> ValidatedAudio:
+    stripped_b64 = audio_base64.strip()
+    max_b64_chars = math.ceil(max_bytes * 4 / 3) + 64
+    if len(stripped_b64) > max_b64_chars:
+        raise ProblemException(
+            status_code=400,
+            error_code="AUDIO_BUFFER_OVERFLOW",
+            title="Audio Payload Too Large",
+            detail=f"Encoded base64 length ({len(stripped_b64)}) exceeds limit ({max_b64_chars} chars).",
+            problem_type="bad-request",
+        )
+
     try:
-        raw = base64.b64decode(audio_base64, validate=True)
+        raw = base64.b64decode(stripped_b64, validate=True)
     except (binascii.Error, ValueError) as exc:
         raise ProblemException(
             status_code=400,

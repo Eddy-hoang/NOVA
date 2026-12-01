@@ -43,7 +43,8 @@ def verify_internal_service_auth(
             key,
             algorithms=["HS256"],
             issuer=settings.internal_service_jwt_issuer,
-            options={"require": ["exp", "iss", "sub"]},
+            audience=settings.internal_service_jwt_audience,
+            options={"require": ["exp", "iss", "sub", "aud"]},
         )
         return claims
     except jwt.PyJWTError as exc:

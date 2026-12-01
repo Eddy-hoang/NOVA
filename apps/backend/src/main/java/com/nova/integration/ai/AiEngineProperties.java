@@ -20,11 +20,23 @@ public class AiEngineProperties {
     @NotBlank
     private String issuer = "nova-aiot-backend";
 
+    @NotBlank
+    private String audience = "nova-ai-engine";
+
     @Min(100)
     private int connectTimeoutMs = 2000;
 
     @Min(500)
     private int readTimeoutMs = 15000;
+
+    @Min(500)
+    private int sttReadTimeoutMs = 30000;
+
+    @Min(500)
+    private int llmReadTimeoutMs = 25000;
+
+    @Min(500)
+    private int ttsReadTimeoutMs = 20000;
 
     @Min(1)
     private int maxHistoryMessages = 12;
@@ -43,10 +55,18 @@ public class AiEngineProperties {
     public void setInternalJwtSecret(String internalJwtSecret) { this.internalJwtSecret = internalJwtSecret; }
     public String getIssuer() { return issuer; }
     public void setIssuer(String issuer) { this.issuer = issuer; }
+    public String getAudience() { return audience; }
+    public void setAudience(String audience) { this.audience = audience; }
     public int getConnectTimeoutMs() { return connectTimeoutMs; }
     public void setConnectTimeoutMs(int connectTimeoutMs) { this.connectTimeoutMs = connectTimeoutMs; }
     public int getReadTimeoutMs() { return readTimeoutMs; }
     public void setReadTimeoutMs(int readTimeoutMs) { this.readTimeoutMs = readTimeoutMs; }
+    public int getSttReadTimeoutMs() { return sttReadTimeoutMs; }
+    public void setSttReadTimeoutMs(int sttReadTimeoutMs) { this.sttReadTimeoutMs = sttReadTimeoutMs; }
+    public int getLlmReadTimeoutMs() { return llmReadTimeoutMs; }
+    public void setLlmReadTimeoutMs(int llmReadTimeoutMs) { this.llmReadTimeoutMs = llmReadTimeoutMs; }
+    public int getTtsReadTimeoutMs() { return ttsReadTimeoutMs; }
+    public void setTtsReadTimeoutMs(int ttsReadTimeoutMs) { this.ttsReadTimeoutMs = ttsReadTimeoutMs; }
     public int getMaxHistoryMessages() { return maxHistoryMessages; }
     public void setMaxHistoryMessages(int maxHistoryMessages) { this.maxHistoryMessages = maxHistoryMessages; }
     public int getMaxToolCallsPerTurn() { return maxToolCallsPerTurn; }

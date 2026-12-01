@@ -47,6 +47,24 @@ def create_app() -> FastAPI:
     async def request_context_and_limits(request: Request, call_next):
         req_id = request.headers.get("X-Request-Id") or str(uuid4())
         token = request_id_ctx.set(req_id)
+        settings = get_settings()
+
+        content_length_raw = request.headers.get("content-length")
+        if content_length_raw:
+            try:
+                if int(content_length_raw) > settings.ai_max_http_body_bytes:
+                    request_id_ctx.reset(token)
+                    return problem_response(
+                        status_code=413,
+                        problem_type="payload-too-large",
+                        title="Request Body Too Large",
+                        detail=f"Request body exceeds limit of {settings.ai_max_http_body_bytes} bytes.",
+                        instance=str(request.url.path),
+                        error_code="AUDIO_BODY_TOO_LARGE",
+                    )
+            except ValueError:
+                pass
+
         sem: asyncio.Semaphore = getattr(
             request.app.state, "concurrency_semaphore", asyncio.Semaphore(8)
         )

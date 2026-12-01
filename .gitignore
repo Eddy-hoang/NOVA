@@ -46,6 +46,7 @@ ENV/
 dist/
 build/
 apps/ai-engine/models/
+apps/ai-engine/.models/
 *.gguf
 *.bin
 *.onnx

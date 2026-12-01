@@ -66,15 +66,20 @@ def main() -> None:
     parser.add_argument("--api-base", default="http://127.0.0.1:8080/api/v1")
     parser.add_argument("--ai-base", default="http://127.0.0.1:8000/internal/v1")
     parser.add_argument("--samples", type=int, default=30)
+    parser.add_argument("--delay-ms", type=int, default=0)
+    parser.add_argument("--wav-file", default="")
     parser.add_argument("--py-pid", type=int, default=0)
     parser.add_argument("--java-pid", type=int, default=0)
     args = parser.parse_args()
 
-    wav_b64 = _make_wav_b64()
+    if args.wav_file and Path(args.wav_file).exists():
+        wav_b64 = base64.b64encode(Path(args.wav_file).read_bytes()).decode("ascii")
+    else:
+        wav_b64 = _make_wav_b64()
     text_e2e_ms: list[float] = []
     voice_e2e_ms: list[float] = []
 
-    with httpx.Client(base_url=args.api_base, timeout=30.0) as client:
+    with httpx.Client(base_url=args.api_base, timeout=60.0) as client:
         ai_health = httpx.get(f"{args.ai_base}/health", timeout=5.0).json()
         suffix = secrets.token_hex(4)
         reg = client.post(
@@ -87,15 +92,22 @@ def main() -> None:
         conv.raise_for_status()
         cid = conv.json()["id"]
 
-        # Warm-up 2 turns
+        # Cold-start turn (loads lazy models if real)
+        t_cold_t = time.perf_counter()
         client.post(f"/conversations/{cid}/messages", headers=headers, json={"content": "Xin chào NOVA"}).raise_for_status()
+        cold_text_ms = (time.perf_counter() - t_cold_t) * 1000.0
+
+        t_cold_v = time.perf_counter()
         client.post(
             f"/conversations/{cid}/voice-turn",
             headers=headers,
             json={"audioBase64": wav_b64, "format": "WAV", "sampleRateHz": 16000, "channels": 1, "languageHint": "vi", "mockTranscriptHint": "Xin chào"},
         ).raise_for_status()
+        cold_voice_ms = (time.perf_counter() - t_cold_v) * 1000.0
 
         for i in range(args.samples):
+            if args.delay_ms > 0:
+                time.sleep(args.delay_ms / 1000.0)
             t0 = time.perf_counter()
             r_t = client.post(
                 f"/conversations/{cid}/messages",
@@ -105,6 +117,8 @@ def main() -> None:
             r_t.raise_for_status()
             text_e2e_ms.append((time.perf_counter() - t0) * 1000.0)
 
+            if args.delay_ms > 0:
+                time.sleep(args.delay_ms / 1000.0)
             t1 = time.perf_counter()
             r_v = client.post(
                 f"/conversations/{cid}/voice-turn",
@@ -127,6 +141,10 @@ def main() -> None:
         "sttProvider": ai_health.get("sttProvider"),
         "ttsProvider": ai_health.get("ttsProvider"),
         "samplesPerType": args.samples,
+        "coldStartMs": {
+            "textTurn": round(cold_text_ms, 2),
+            "voiceTurn": round(cold_voice_ms, 2),
+        },
         "textTurnMs": {
             "p50": round(statistics.median(text_e2e_ms), 2),
             "p95": round(_percentile(text_e2e_ms, 95), 2),

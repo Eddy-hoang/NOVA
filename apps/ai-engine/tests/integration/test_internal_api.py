@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import get_settings
 from app.main import create_app
+from app.providers.factory import get_provider_registry
 
 
 def _make_internal_token(
@@ -44,7 +45,11 @@ def _sample_wav_b64() -> str:
 def test_health_auth_enforcement_and_orchestrator_flow(monkeypatch) -> None:
     monkeypatch.setenv("INTERNAL_SERVICE_JWT_SECRET", "CHANGE_ME_INTERNAL_SERVICE_SECRET")
     monkeypatch.setenv("AI_PROVIDER_MODE", "mock")
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    monkeypatch.setenv("STT_PROVIDER", "mock")
+    monkeypatch.setenv("TTS_PROVIDER", "mock")
     get_settings.cache_clear()
+    get_provider_registry.cache_clear()
     app = create_app()
     client = TestClient(app)
 
@@ -161,7 +166,7 @@ def test_health_auth_enforcement_and_orchestrator_flow(monkeypatch) -> None:
     assert bad_aud.status_code == 401
     assert bad_aud.json()["errorCode"] == "INTERNAL_AUTH_INVALID"
 
-    # 7. Oversized HTTP body rejected before JSON parse (413)
+    # 7. Oversized HTTP body rejected before JSON parse (both Content-Length & chunked) -> 413
     huge_payload = '{"sessionId":"' + str(uuid4()) + '","audioBase64":"' + ("A" * 2_200_000) + '","sampleRateHz":16000,"format":"WAV"}'
     too_big = client.post(
         "/internal/v1/speech/stt",
@@ -171,13 +176,32 @@ def test_health_auth_enforcement_and_orchestrator_flow(monkeypatch) -> None:
     assert too_big.status_code == 413
     assert too_big.json()["errorCode"] == "AUDIO_BODY_TOO_LARGE"
 
+    def _chunked_stream():
+        chunk_size = 262_144
+        raw = huge_payload.encode("utf-8")
+        for idx in range(0, len(raw), chunk_size):
+            yield raw[idx : idx + chunk_size]
 
-def test_independent_provider_readiness_reports_degraded_without_keys(monkeypatch) -> None:
+    chunked_too_big = client.post(
+        "/internal/v1/speech/stt",
+        headers={**auth_headers, "Content-Type": "application/json"},
+        content=_chunked_stream(),
+    )
+    assert chunked_too_big.status_code == 413
+    assert chunked_too_big.json()["errorCode"] == "AUDIO_BODY_TOO_LARGE"
+    get_provider_registry.cache_clear()
+    get_settings.cache_clear()
+
+
+def test_independent_provider_readiness_reports_degraded_without_keys(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv("LLM_PROVIDER", "gemini")
     monkeypatch.setenv("GEMINI_API_KEY", "")
     monkeypatch.setenv("STT_PROVIDER", "mock")
     monkeypatch.setenv("TTS_PROVIDER", "piper")
+    monkeypatch.setenv("LOCAL_MODEL_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("PIPER_VOICE_PATH", "")
     get_settings.cache_clear()
+    get_provider_registry.cache_clear()
     app = create_app()
     client = TestClient(app)
 
@@ -188,4 +212,5 @@ def test_independent_provider_readiness_reports_degraded_without_keys(monkeypatc
     assert body["capabilities"]["llm"]["ready"] is False
     assert body["capabilities"]["stt"]["ready"] is True
     assert body["capabilities"]["tts"]["ready"] is False
+    get_provider_registry.cache_clear()
     get_settings.cache_clear()

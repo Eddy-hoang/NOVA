@@ -63,10 +63,10 @@ nova:
     issuer: ${JWT_ISSUER:nova-aiot-backend}
     audience: ${INTERNAL_SERVICE_JWT_AUDIENCE:nova-ai-engine}
     connect-timeout-ms: ${NOVA_AI_CONNECT_TIMEOUT_MS:2000}
-    read-timeout-ms: ${NOVA_AI_READ_TIMEOUT_MS:15000}
-    stt-read-timeout-ms: ${NOVA_AI_STT_READ_TIMEOUT_MS:30000}
-    llm-read-timeout-ms: ${NOVA_AI_LLM_READ_TIMEOUT_MS:25000}
-    tts-read-timeout-ms: ${NOVA_AI_TTS_READ_TIMEOUT_MS:20000}
+    read-timeout-ms: ${NOVA_AI_READ_TIMEOUT_MS:25000}
+    stt-read-timeout-ms: ${NOVA_AI_STT_READ_TIMEOUT_MS:40000}
+    llm-read-timeout-ms: ${NOVA_AI_LLM_READ_TIMEOUT_MS:40000}
+    tts-read-timeout-ms: ${NOVA_AI_TTS_READ_TIMEOUT_MS:35000}
     max-history-messages: ${NOVA_AI_MAX_HISTORY_MESSAGES:12}
     max-tool-calls-per-turn: ${NOVA_AI_MAX_TOOL_CALLS_PER_TURN:3}
     ack-wait-ms: ${NOVA_AI_ACK_WAIT_MS:2500}

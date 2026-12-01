@@ -17,6 +17,81 @@ from app.core.logging import configure_logging, request_id_ctx
 logger = logging.getLogger("nova_ai")
 
 
+class _MaxBodySizeMiddleware:
+    """Pure ASGI middleware enforcing max HTTP body size for both Content-Length and chunked streams."""
+
+    def __init__(self, app, max_body_bytes: int) -> None:
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        headers = dict(scope.get("headers") or [])
+        raw_cl = headers.get(b"content-length")
+        if raw_cl is not None:
+            try:
+                if int(raw_cl.decode("ascii")) > self.max_body_bytes:
+                    resp = problem_response(
+                        status_code=413,
+                        problem_type="payload-too-large",
+                        title="Request Body Too Large",
+                        detail=f"Request body exceeds limit of {self.max_body_bytes} bytes.",
+                        instance=scope.get("path", ""),
+                        error_code="AUDIO_BODY_TOO_LARGE",
+                    )
+                    await resp(scope, receive, send)
+                    return
+            except ValueError:
+                pass
+            await self.app(scope, receive, send)
+            return
+
+        # Chunked / missing Content-Length: read bounded chunks up to max_body_bytes before invoking FastAPI
+        chunks: list[dict] = []
+        bytes_seen = 0
+        while True:
+            message = await receive()
+            msg_type = message.get("type")
+            if msg_type == "http.disconnect":
+                chunks.append(message)
+                break
+            if msg_type == "http.request":
+                body_part = message.get("body", b"")
+                bytes_seen += len(body_part)
+                if bytes_seen > self.max_body_bytes:
+                    resp = problem_response(
+                        status_code=413,
+                        problem_type="payload-too-large",
+                        title="Request Body Too Large",
+                        detail=f"Streaming request body exceeds limit of {self.max_body_bytes} bytes.",
+                        instance=scope.get("path", ""),
+                        error_code="AUDIO_BODY_TOO_LARGE",
+                    )
+                    await resp(scope, receive, send)
+                    return
+                chunks.append(message)
+                if not message.get("more_body", False):
+                    break
+            else:
+                chunks.append(message)
+                break
+
+        idx = 0
+
+        async def replay_receive():
+            nonlocal idx
+            if idx < len(chunks):
+                item = chunks[idx]
+                idx += 1
+                return item
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        await self.app(scope, replay_receive, send)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     configure_logging()
@@ -34,6 +109,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
+    settings = get_settings()
     app = FastAPI(
         title="NOVA AIoT Internal AI Engine",
         version="0.1.0",
@@ -47,23 +123,6 @@ def create_app() -> FastAPI:
     async def request_context_and_limits(request: Request, call_next):
         req_id = request.headers.get("X-Request-Id") or str(uuid4())
         token = request_id_ctx.set(req_id)
-        settings = get_settings()
-
-        content_length_raw = request.headers.get("content-length")
-        if content_length_raw:
-            try:
-                if int(content_length_raw) > settings.ai_max_http_body_bytes:
-                    request_id_ctx.reset(token)
-                    return problem_response(
-                        status_code=413,
-                        problem_type="payload-too-large",
-                        title="Request Body Too Large",
-                        detail=f"Request body exceeds limit of {settings.ai_max_http_body_bytes} bytes.",
-                        instance=str(request.url.path),
-                        error_code="AUDIO_BODY_TOO_LARGE",
-                    )
-            except ValueError:
-                pass
 
         sem: asyncio.Semaphore = getattr(
             request.app.state, "concurrency_semaphore", asyncio.Semaphore(8)
@@ -89,6 +148,7 @@ def create_app() -> FastAPI:
         finally:
             request_id_ctx.reset(token)
 
+    app.add_middleware(_MaxBodySizeMiddleware, max_body_bytes=settings.ai_max_http_body_bytes)
     app.include_router(health.router, prefix="/internal/v1")
     app.include_router(speech.router, prefix="/internal/v1")
     app.include_router(orchestrator.router, prefix="/internal/v1")

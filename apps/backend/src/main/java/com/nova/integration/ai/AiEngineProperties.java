@@ -27,16 +27,16 @@ public class AiEngineProperties {
     private int connectTimeoutMs = 2000;
 
     @Min(500)
-    private int readTimeoutMs = 15000;
+    private int readTimeoutMs = 25000;
 
     @Min(500)
-    private int sttReadTimeoutMs = 30000;
+    private int sttReadTimeoutMs = 40000;
 
     @Min(500)
-    private int llmReadTimeoutMs = 25000;
+    private int llmReadTimeoutMs = 40000;
 
     @Min(500)
-    private int ttsReadTimeoutMs = 20000;
+    private int ttsReadTimeoutMs = 35000;
 
     @Min(1)
     private int maxHistoryMessages = 12;

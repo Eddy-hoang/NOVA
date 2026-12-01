@@ -308,7 +308,7 @@ class ConversationAndAiToolIntegrationTest {
                 .andExpect(jsonPath("$.sampleRateHz").value(16000))
                 .andExpect(jsonPath("$.audioBase64").isNotEmpty());
 
-        // 7b. X-Idempotency-Key duplicate prevention & conflict guard
+        // 7b. X-Idempotency-Key sequential + concurrent duplicate prevention & conflict guard
         PUBLISHED_MQTT.clear();
         String idemKey = UUID.randomUUID().toString();
         MvcResult firstIdem =
@@ -331,6 +331,46 @@ class ConversationAndAiToolIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.messageId").value(firstMsgId));
         assertThat(PUBLISHED_MQTT).hasSize(1);
+
+        // Concurrent duplicate requests with a fresh idempotency key must execute MQTT only once
+        PUBLISHED_MQTT.clear();
+        String concurrentKey = UUID.randomUUID().toString();
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var f1 =
+                    pool.submit(
+                            () ->
+                                    mockMvc.perform(
+                                                    post("/api/v1/conversations/" + convA + "/messages")
+                                                            .header("Authorization", "Bearer " + ownerA.token())
+                                                            .header("X-Idempotency-Key", concurrentKey)
+                                                            .contentType(MediaType.APPLICATION_JSON)
+                                                            .content("{\"content\":\"Bật đèn học giúp tôi\"}"))
+                                            .andExpect(status().isOk())
+                                            .andReturn()
+                                            .getResponse()
+                                            .getContentAsString());
+            var f2 =
+                    pool.submit(
+                            () ->
+                                    mockMvc.perform(
+                                                    post("/api/v1/conversations/" + convA + "/messages")
+                                                            .header("Authorization", "Bearer " + ownerA.token())
+                                                            .header("X-Idempotency-Key", concurrentKey)
+                                                            .contentType(MediaType.APPLICATION_JSON)
+                                                            .content("{\"content\":\"Bật đèn học giúp tôi\"}"))
+                                            .andExpect(status().isOk())
+                                            .andReturn()
+                                            .getResponse()
+                                            .getContentAsString());
+            String r1 = f1.get();
+            String r2 = f2.get();
+            assertThat(objectMapper.readTree(r1).get("messageId").asText())
+                    .isEqualTo(objectMapper.readTree(r2).get("messageId").asText());
+            assertThat(PUBLISHED_MQTT).hasSize(1);
+        } finally {
+            pool.shutdownNow();
+        }
 
         mockMvc.perform(
                         post("/api/v1/conversations/" + convA + "/messages")
@@ -372,12 +412,12 @@ class ConversationAndAiToolIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errorCode").value("INVALID_AI_INPUT"));
 
-        // Verify persisted message history & audit records (14 baseline + 2 from idempotent turn = 16)
+        // Verify persisted message history & audit records (14 baseline + 2 sequential + 2 concurrent = 18)
         mockMvc.perform(
                         get("/api/v1/conversations/" + convA + "/messages")
                                 .header("Authorization", "Bearer " + ownerA.token()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.items.length()").value(16));
+                .andExpect(jsonPath("$.items.length()").value(18));
 
         List<AuditLog> audits = auditLogRepository.findAll();
         assertThat(audits)

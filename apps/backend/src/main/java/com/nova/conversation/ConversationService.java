@@ -67,6 +67,8 @@ public class ConversationService {
     private final ObjectMapper objectMapper;
     private final ConcurrentHashMap<String, IdempotencyRecord> idempotencyCache =
             new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Object> idempotencyLocks =
+            new ConcurrentHashMap<>();
 
     public ConversationService(
             ConversationRepository conversationRepository,
@@ -365,33 +367,44 @@ public class ConversationService {
                         + ":"
                         + normalizedKey;
 
-        Instant now = Instant.now();
-        if (idempotencyCache.size() >= IDEMPOTENCY_MAX_ENTRIES) {
-            idempotencyCache.entrySet().removeIf(e -> e.getValue().expiresAt().isBefore(now));
-            if (idempotencyCache.size() >= IDEMPOTENCY_MAX_ENTRIES) {
-                idempotencyCache.clear();
+        Object lock = idempotencyLocks.computeIfAbsent(cacheKey, ignored -> new Object());
+        synchronized (lock) {
+            try {
+                Instant now = Instant.now();
+                if (idempotencyCache.size() >= IDEMPOTENCY_MAX_ENTRIES) {
+                    idempotencyCache
+                            .entrySet()
+                            .removeIf(e -> e.getValue().expiresAt().isBefore(now));
+                    if (idempotencyCache.size() >= IDEMPOTENCY_MAX_ENTRIES) {
+                        idempotencyCache.clear();
+                    }
+                }
+
+                IdempotencyRecord existing = idempotencyCache.get(cacheKey);
+                if (existing != null && !existing.expiresAt().isBefore(now)) {
+                    if (!existing.payloadHash().equals(payloadHash)) {
+                        throw new ApiException(
+                                HttpStatus.CONFLICT,
+                                "IDEMPOTENCY_KEY_REUSED",
+                                "Idempotency Key Conflict",
+                                "conflict",
+                                "X-Idempotency-Key was already used with a different request payload.");
+                    }
+                    return (T) existing.response();
+                }
+
+                T result = action.get();
+                idempotencyCache.put(
+                        cacheKey,
+                        new IdempotencyRecord(
+                                payloadHash,
+                                result,
+                                Instant.now().plusSeconds(IDEMPOTENCY_TTL_SECONDS)));
+                return result;
+            } finally {
+                idempotencyLocks.remove(cacheKey, lock);
             }
         }
-
-        IdempotencyRecord existing = idempotencyCache.get(cacheKey);
-        if (existing != null && !existing.expiresAt().isBefore(now)) {
-            if (!existing.payloadHash().equals(payloadHash)) {
-                throw new ApiException(
-                        HttpStatus.CONFLICT,
-                        "IDEMPOTENCY_KEY_REUSED",
-                        "Idempotency Key Conflict",
-                        "conflict",
-                        "X-Idempotency-Key was already used with a different request payload.");
-            }
-            return (T) existing.response();
-        }
-
-        T result = action.get();
-        idempotencyCache.put(
-                cacheKey,
-                new IdempotencyRecord(
-                        payloadHash, result, Instant.now().plusSeconds(IDEMPOTENCY_TTL_SECONDS)));
-        return result;
     }
 
     private TurnContext prepareTurnContext(CurrentUser user, UUID conversationId) {

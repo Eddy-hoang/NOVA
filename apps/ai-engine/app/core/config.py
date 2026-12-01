@@ -45,7 +45,7 @@ class Settings(BaseSettings):
 
     # Cloud LLM settings (only invoked when configured)
     gemini_api_key: str = Field(default="")
-    gemini_model: str = Field(default="gemini-2.5-flash")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite")
     openai_api_key: str = Field(default="")
     openai_model: str = Field(default="gpt-4o-mini")
 
@@ -65,10 +65,10 @@ class Settings(BaseSettings):
     google_cloud_tts_voice: str = Field(default="vi-VN-Neural2-A")
 
     # Bounded concurrency, per-capability timeouts, and audio/prompt guardrails
-    ai_request_timeout_seconds: float = Field(default=20.0, gt=0.5, le=120.0)
-    stt_timeout_seconds: float = Field(default=25.0, gt=0.5, le=120.0)
-    llm_timeout_seconds: float = Field(default=20.0, gt=0.5, le=120.0)
-    tts_timeout_seconds: float = Field(default=20.0, gt=0.5, le=120.0)
+    ai_request_timeout_seconds: float = Field(default=35.0, gt=0.5, le=120.0)
+    stt_timeout_seconds: float = Field(default=35.0, gt=0.5, le=120.0)
+    llm_timeout_seconds: float = Field(default=35.0, gt=0.5, le=120.0)
+    tts_timeout_seconds: float = Field(default=30.0, gt=0.5, le=120.0)
     ai_max_concurrent_requests: int = Field(default=8, ge=1, le=64)
     ai_max_http_body_bytes: int = Field(default=2_097_152, ge=4096)
     ai_max_audio_bytes: int = Field(default=1_048_576, ge=1024)

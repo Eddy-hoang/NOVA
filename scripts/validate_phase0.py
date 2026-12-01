@@ -258,7 +258,7 @@ def validate_markdown_and_mermaid() -> tuple[list[str], int, int]:
     md_files = [
         p
         for p in ROOT.rglob("*.md")
-        if not any(part.startswith(".venv") or part in {".git", "node_modules", "target"} for part in p.parts)
+        if not any(part.startswith(".venv") or part in {".git", ".models", "node_modules", "target"} for part in p.parts)
     ]
     link_count = 0
     mermaid_count = 0
@@ -302,7 +302,7 @@ def scan_security_and_nextjs() -> list[str]:
         re.compile(r"-----BEGIN (RSA |EC )?PRIVATE KEY-----"),
     ]
     for path in ROOT.rglob("*"):
-        if not path.is_file() or any(part.startswith(".venv") or part in {".git", "node_modules", "target"} for part in path.parts):
+        if not path.is_file() or any(part.startswith(".venv") or part in {".git", ".models", "node_modules", "target"} for part in path.parts):
             continue
         if path.suffix not in {".md", ".yaml", ".yml", ".json", ".example", ".py"}:
             continue

@@ -42,7 +42,7 @@ Phase 0 đã hoàn tất việc chuẩn hóa kiến trúc **Option B (Java 21 Sp
 | Hạng mục Kiểm tra | Trạng thái | Chi tiết / Công cụ |
 | :--- | :---: | :--- |
 | Monorepo scaffold & đủ deliverables | **Passed** | Kiểm tra bởi `scripts/validate_phase0.py` |
-| OpenAPI 3.1 cấu trúc, `$ref`, `operationId`, RFC 9457 | **Passed (Custom Python)** | Kiểm tra cấu trúc, `$ref` resolution, duplicate `operationId`, `application/problem+json` bằng script Python (`PyYAML`). *`openapi-spec-validator` CLI/pkg: **Not Verified via openapi-spec-validator** (chưa cài gói này trong môi trường Python host).* |
+| OpenAPI 3.1 cấu trúc, `$ref`, `operationId`, RFC 9457 | **Passed (Verified via `openapi-spec-validator 0.9.0` + `validate_phase0.py`)** | Cả `public-api.v1.yaml` và `internal-ai-api.v1.yaml` đều trả `OK` khi chạy `openapi-spec-validator --schema 3.1.0` trong `.venv-tools` (cập nhật ở Phase 1). |
 | JSON Schema Draft 2020-12 + Sample Payloads | **Passed** | Kiểm tra 5/5 file trong `packages/protocol-specs/` bằng `jsonschema.Draft202012Validator` |
 | Liên kết Markdown nội bộ | **Passed** | Kiểm tra toàn bộ link tương đối giữa các file `.md` |
 | Cú pháp Mermaid blocks | **Partial / Header Checked** | Kiểm tra header block Mermaid hợp lệ bằng regex (`validate_phase0.py`). *Render CLI (`mmdc`): **Not Verified via mmdc** (`mmdc` không có trên PATH).* |

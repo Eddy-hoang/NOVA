@@ -33,6 +33,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 .venv/
+.venv-tools/
 venv/
 ENV/
 .pytest_cache/

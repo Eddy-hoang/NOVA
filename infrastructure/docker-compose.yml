@@ -1,0 +1,90 @@
+# NOVA AIoT — Development Infrastructure (Docker Compose)
+# Phase 1 Baseline: PostgreSQL + pgvector, Mosquitto MQTT, Optional Redis (profile: cache)
+# Usage: docker compose --env-file ../.env -f infrastructure/docker-compose.yml up -d
+
+name: nova-aiot-dev
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: nova-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB must be set}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:?POSTGRES_ADMIN_USER must be set}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?POSTGRES_ADMIN_PASSWORD must be set}
+      NOVA_CORE_APP_USER: ${NOVA_CORE_APP_USER:?NOVA_CORE_APP_USER must be set}
+      NOVA_CORE_APP_PASSWORD: ${NOVA_CORE_APP_PASSWORD:?NOVA_CORE_APP_PASSWORD must be set}
+      NOVA_CORE_MIGRATOR_USER: ${NOVA_CORE_MIGRATOR_USER:?NOVA_CORE_MIGRATOR_USER must be set}
+      NOVA_CORE_MIGRATOR_PASSWORD: ${NOVA_CORE_MIGRATOR_PASSWORD:?NOVA_CORE_MIGRATOR_PASSWORD must be set}
+      NOVA_AI_APP_USER: ${NOVA_AI_APP_USER:?NOVA_AI_APP_USER must be set}
+      NOVA_AI_APP_PASSWORD: ${NOVA_AI_APP_PASSWORD:?NOVA_AI_APP_PASSWORD must be set}
+      NOVA_AI_MIGRATOR_USER: ${NOVA_AI_MIGRATOR_USER:?NOVA_AI_MIGRATOR_USER must be set}
+      NOVA_AI_MIGRATOR_PASSWORD: ${NOVA_AI_MIGRATOR_PASSWORD:?NOVA_AI_MIGRATOR_PASSWORD must be set}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - nova_pg_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - nova_dev_net
+
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: nova-mosquitto
+    restart: unless-stopped
+    environment:
+      MQTT_HEALTHCHECK_USER: ${MQTT_HEALTHCHECK_USER:?MQTT_HEALTHCHECK_USER must be set}
+      MQTT_HEALTHCHECK_PASSWORD: ${MQTT_HEALTHCHECK_PASSWORD:?MQTT_HEALTHCHECK_PASSWORD must be set}
+    ports:
+      - "127.0.0.1:${MQTT_BROKER_PORT:-1883}:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config:ro
+      - nova_mosquitto_data:/mosquitto/data
+      - nova_mosquitto_log:/mosquitto/log
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -h 127.0.0.1 -p 1883 -u \"$${MQTT_HEALTHCHECK_USER}\" -P \"$${MQTT_HEALTHCHECK_PASSWORD}\" -t '$$SYS/broker/uptime' -C 1 -W 3 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - nova_dev_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: nova-redis
+    profiles: ["cache"]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - nova_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - nova_dev_net
+
+volumes:
+  nova_pg_data:
+    name: nova_pg_data
+  nova_mosquitto_data:
+    name: nova_mosquitto_data
+  nova_mosquitto_log:
+    name: nova_mosquitto_log
+  nova_redis_data:
+    name: nova_redis_data
+
+networks:
+  nova_dev_net:
+    name: nova_dev_net
+    driver: bridge

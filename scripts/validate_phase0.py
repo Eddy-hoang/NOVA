@@ -20,7 +20,7 @@ from typing import Any
 import jsonschema
 import yaml
 
-ROOT = Path(r"d:\AIOT")
+ROOT = Path(__file__).resolve().parent.parent
 
 REQUIRED_PATHS = [
     ".gitignore",

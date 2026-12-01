@@ -5,11 +5,15 @@
 ---
 
 ## 1. Nhận diện Phần cứng & Thông số Lõi (Board Identification)
-- **Module mục tiêu:** `ESP32-S3-WROOM-1-N16R8` (phiên bản kit có camera `-CAM`).
-- **Vi điều khiển:** Dual-core Xtensa LX7 32-bit, xung nhịp tối đa 240 MHz, hỗ trợ SIMD vector instructions cho AI/Audio DSP nhẹ.
-- **Bộ nhớ (theo mã `N16R8`):**
-  - `N16`: **16 MB Quad/Octal Flash** (cần kiểm tra chế độ SPI Flash trong `esptool.py flash_id` khi cắm board).
-  - `R8`: **8 MB Octal PSRAM** (lưu ý quan trọng: Octal PSRAM trên ESP32-S3 chiếm các chân SPI nội bộ `GPIO35`, `GPIO36`, `GPIO37` — **TUYỆT ĐỐI KHÔNG dùng 3 chân này cho ngoại vi ngoài**).
+- **Module mục tiêu:** `ESP32-S3-WROOM-1-N16R8-CAM` (đã xác minh Read-Only trên `COM11` ngày `2026-12-01`).
+- **Vi điều khiển (Verified via `esptool v5.7.0`):** `ESP32-S3 (QFN56) (revision v0.2)`, Dual Core + LP Core, 240 MHz, Crystal `40MHz`, MAC `30:ed:a0:29:4c:5c`.
+- **Cổng giao tiếp (Verified via Windows PnP + UART Log):** `USB-Enhanced-SERIAL CH343 (COM11)` (`VID_1A86&PID_55D3`), nối vào `GPIO43 (U0TXD)` và `GPIO44 (U0RXD)`.
+- **Bộ nhớ (Verified via `esptool` & UART Boot Log):**
+  - Flash: **16 MB** (`Manufacturer: 68`, `Device: 4018`), chế độ `quad (4 data lines)`, **`Flash voltage set by eFuse: 3.3V`**.
+  - PSRAM: **8 MB Octal PSRAM** (`AP 64Mbit`, Speed `80MHz`), chiếm các chân nội bộ `GPIO35`, `GPIO36`, `GPIO37` — **TUYỆT ĐỐI KHÔNG dùng 3 chân này cho ngoại vi ngoài**.
+- **Firmware hiện có trên bo (Observed Read-Only):** `xiaozhi v2.5.3` (built with `ESP-IDF v6.1`, Oct 31 2026). Cần đánh giá sao lưu 16MB Flash trước khi ghi đè ở Phase 4.
+
+> Xem thêm sơ đồ chân chi tiết (bao gồm bảng chân do người dùng báo cáo cho `INMP441`, `MAX98357A`, `SPI LCD` và `OV3660`) tại [esp32-s3-n16r8-cam-pinmap.md](../../hardware/pin-mapping/esp32-s3-n16r8-cam-pinmap.md), [hardware-verification-checklist.md](hardware-verification-checklist.md) và [hardware-test-plan.md](hardware-test-plan.md).
 
 ---
 

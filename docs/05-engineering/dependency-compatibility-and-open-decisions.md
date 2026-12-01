@@ -17,9 +17,10 @@
 | **Spring AI** | **2.0.x** (`spring-ai-bom`) | Tài liệu chính thức xác nhận hỗ trợ Spring Boot 4.0/4.1 | **Chưa dùng ở MVP** (Option B); giữ làm phương án đánh giá Option C sau này |
 | **Python AI Engine** | **Python 3.12 (venv)** | Host đang có `3.13.5`; nghiên cứu hệ sinh thái cho thấy `ctranslate2`/`faster-whisper`/CUDA wheels ít ma sát hơn trên 3.12 | Giữ nguyên Python 3.13.5 trên host, tạo `.venv` 3.12 cho `apps/ai-engine` |
 | **PyTorch, Transformers, faster-whisper, ONNX Runtime, OpenCV, FastAPI, SQLAlchemy, Alembic** | Lockfile Phase 1/3 | `Verification Required` khi tạo `.venv` | Tách profile `cpu` (mặc định) và `cuda` (tùy chọn) |
-| **Node.js / React / Vite / TypeScript** | Node `v22.17.0` (đã có) + Vite 6 + React 18/19 + TS | Host đã cài Node v22.17.0 | Rất ổn định |
-| **PostgreSQL + pgvector** | PostgreSQL 16 + `pgvector` (`pgvector/pgvector:pg16`) | Docker `29.7.2` đã sẵn sàng trên host | Kiểm tra phiên bản image chính thức khi viết `docker-compose.yml` |
-| **Flutter & ESP-IDF** | Flutter 3.x stable, ESP-IDF 5.x | Chưa cài trên host (`Verification Required` Phase 1) | Không tự ý cài đặt trong Phase 0 |
+| **Node.js / React / Vite / TypeScript / Tailwind / shadcn** | Node `v22.17.0` + npm `10.9.2` (đã cài trên host) + React + Vite + TS + Tailwind CSS + shadcn/ui | Host đã cài Node v22.17.0 & npm 10.9.2 | Rất ổn định; chốt lockfile (`package-lock.json`) khi khởi tạo `apps/web` ở Phase 5 |
+| **PostgreSQL + pgvector & Mosquitto** | `pgvector/pgvector:pg16` + `eclipse-mosquitto:2` | Docker `29.7.2` & Compose `v5.3.1` đã cài; `docker compose config` đã pass | Chờ người dùng khởi động Docker Desktop daemon để chạy thử container |
+| **Mobile (Flutter / Dart / Android SDK / Gradle / JDK)** | Flutter 3.x stable + Dart 3.x + Riverpod + Gradle tương thích JDK 17/21 | Chưa cài trên host (`Action Required` trước Phase 6) | Cần đồng bộ phiên bản Gradle ↔ JDK 21 khi chạy `flutter doctor` |
+| **Embedded (ESP-IDF / ESP-SR / LVGL / esp32-camera)** | ESP-IDF v5.3+/v5.4+ (hoặc đánh giá v6.1 do firmware `xiaozhi` trên chip đang dùng v6.1) + LVGL + `esp32-camera` + `ESP-SR` (Phase B) | Chưa cài trên host (`Action Required` trước Phase 4) | Kiểm tra tương thích target `esp32s3` và hỗ trợ `OV3660` + Octal PSRAM khi cài ESP-IDF |
 
 ---
 

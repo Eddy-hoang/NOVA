@@ -8,15 +8,18 @@
 
 | Công cụ | Hiện trạng khi kiểm tra (01/12/2026) | Yêu cầu cho Phase 1+ |
 | :--- | :--- | :--- |
-| **Git** | Đã có (`2.47.1.windows.1`) | Sẵn sàng |
-| **Docker Desktop** | Đã có (`Docker 29.7.2`) | Bật WSL2 backend để chạy PostgreSQL + Mosquitto + Testcontainers |
-| **Node.js** | Đã có (`v22.17.0`) | Sẵn sàng cho `apps/web` (React + Vite) |
-| **Python** | Đã có (`3.13.5`) | Giữ nguyên bản 3.13.5 của hệ thống; khuyến nghị cài thêm **Python 3.12** (qua `uv` / `pyenv-win` / installer riêng) để tạo `.venv` cho `apps/ai-engine` |
-| **JDK 21 LTS (Temurin)** | **Chưa có trên PATH** | Cài **Eclipse Temurin JDK 21 LTS**, thiết lập `JAVA_HOME` |
-| **Maven / Maven Wrapper** | **Chưa có trên PATH** | Khuyến nghị dùng **Maven Wrapper (`./mvnw`)** trong `apps/backend` để mọi máy build cùng một phiên bản |
-| **Flutter SDK** | Chưa kiểm tra (dành cho Phase 6) | Cài Flutter stable + Android Studio SDK khi bước vào Phase 6 |
-| **ESP-IDF v5.x** | Chưa kiểm tra (dành cho Phase 1/4) | Cài ESP-IDF Windows Installer v5.x khi kiểm chứng phần cứng ESP32-S3 |
-| **NVIDIA GPU / CUDA** | `nvidia-smi` không khả dụng | Sử dụng cấu hình **CPU-only** mặc định cho Local AI hoặc dùng `CloudAIProvider` / `MockAIProvider` |
+| **Git** | Đã có (`2.47.1.windows.1`, đã cấu hình user/email) | Sẵn sàng |
+| **Docker Desktop** | Đã có CLI (`29.7.2`) & Compose (`v5.3.1`), WSL2 (`Ubuntu` v2); **Daemon đang tắt** | Bật Docker Desktop thủ công trước khi chạy `infrastructure/docker-compose.yml` |
+| **Node.js & npm** | Đã có (`Node v22.17.0`, `npm 10.9.2`) | Sẵn sàng cho `apps/web` (React + Vite) |
+| **CMake & Ninja** | Đã có (`CMake 4.4.4`, `Ninja 1.13.2`) | Hỗ trợ build C/C++ |
+| **USB Serial (ESP32)** | Đã có driver `CH343` nhận bo trên **`COM11`** | Sẵn sàng đọc log & backup/flash (khi được phép) |
+| **Python** | Host có `3.13.5`; đã tạo `.venv-tools` cục bộ cho validation | Giữ nguyên 3.13.5; cài thêm **Python 3.12** cho `apps/ai-engine` ở Phase 3 |
+| **JDK 21 LTS (Temurin)** | **Chưa có trên PATH** (`JAVA_HOME` trống) | Cài **Eclipse Temurin JDK 21 LTS** trước Phase 2 |
+| **Maven / Maven Wrapper** | **Chưa có trên PATH** | Sinh **Maven Wrapper (`mvnw`)** trong `apps/backend` ở Phase 2 |
+| **Flutter / Dart / Android SDK** | **Chưa có** (`ANDROID_HOME` trống) | Cài đặt trước Phase 6 (Mobile) |
+| **ESP-IDF v5.x / v6.x** | **Chưa có** (`IDF_PATH` trống) | Cài ESP-IDF Windows Installer trước Phase 4 |
+| **NVIDIA GPU / CUDA** | **Không có** (`Intel UHD Graphics`) | Dùng profile **CPU-only** mặc định hoặc `Cloud`/`Mock` AI |
+| **Blender** | **Chưa có** | Cài ở Phase 9 (Digital Twin & vỏ 3D) |
 
 ---
 

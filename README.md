@@ -1,6 +1,5 @@
 # NOVA AIoT — Trợ lý Robot AI, Học tập & Nhà thông minh
 
-> **Trạng thái dự án:** **Phase 0 — Architecture, Documentation & Contracts** (Chưa triển khai mã nguồn ứng dụng; đang ở cổng Architecture Review Gate).
 
 **NOVA AIoT** là nền tảng AIoT tích hợp 3 miền sản phẩm trên một hệ sinh thái thống nhất:
 1. **AI Companion:** Robot đồng hành để bàn dùng ESP32-S3 có khả năng giao tiếp giọng nói tự nhiên, biểu cảm màn hình LVGL và tương tác cảm xúc.

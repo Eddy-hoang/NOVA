@@ -1,0 +1,704 @@
+#include "nova_emotion.h"
+
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+
+#ifdef CONFIG_NOVA_LVGL_ENABLE
+static const char *TAG = "nova_emotion";
+#endif
+
+static SemaphoreHandle_t s_mutex = NULL;
+static nova_emotion_state_t s_state = {
+    .emotion = NOVA_EMOTION_IDLE,
+    .mic_active = false,
+    .cam_active = false,
+    .anim_step = 0,
+};
+
+#ifdef CONFIG_NOVA_LVGL_ENABLE
+static lv_obj_t *s_lvgl_canvas = NULL;
+static uint16_t s_lvgl_w = 0;
+static uint16_t s_lvgl_h = 0;
+#endif
+
+static inline int clamp_i(int v, int lo, int hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
+
+static int strcasecmp_ascii(const char *a, const char *b) {
+    if (!a || !b) return -1;
+    while (*a && *b) {
+        int ca = toupper((unsigned char)*a);
+        int cb = toupper((unsigned char)*b);
+        if (ca != cb) return ca - cb;
+        a++;
+        b++;
+    }
+    return toupper((unsigned char)*a) - toupper((unsigned char)*b);
+}
+
+void nova_emotion_init(void) {
+    if (s_mutex == NULL) {
+        s_mutex = xSemaphoreCreateMutex();
+    }
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_state.emotion = NOVA_EMOTION_IDLE;
+        s_state.mic_active = false;
+        s_state.cam_active = false;
+        s_state.anim_step = 0;
+        xSemaphoreGive(s_mutex);
+    }
+}
+
+const char *nova_emotion_name(nova_emotion_t emotion) {
+    switch (emotion) {
+        case NOVA_EMOTION_IDLE:      return "IDLE";
+        case NOVA_EMOTION_LISTENING: return "LISTENING";
+        case NOVA_EMOTION_THINKING:  return "THINKING";
+        case NOVA_EMOTION_SPEAKING:  return "SPEAKING";
+        case NOVA_EMOTION_HAPPY:     return "HAPPY";
+        case NOVA_EMOTION_SAD:       return "SAD";
+        case NOVA_EMOTION_SURPRISED: return "SURPRISED";
+        case NOVA_EMOTION_SLEEPING:  return "SLEEPING";
+        case NOVA_EMOTION_ERROR:     return "ERROR";
+        default:                     return "UNKNOWN";
+    }
+}
+
+bool nova_emotion_from_name(const char *name, nova_emotion_t *out_emotion) {
+    if (!name || !out_emotion) return false;
+    for (int i = 0; i < (int)NOVA_EMOTION_COUNT; i++) {
+        nova_emotion_t e = (nova_emotion_t)i;
+        if (strcasecmp_ascii(name, nova_emotion_name(e)) == 0) {
+            *out_emotion = e;
+            return true;
+        }
+    }
+    return false;
+}
+
+nova_emotion_t nova_emotion_from_robot_state(nova_robot_state_t state) {
+    switch (state) {
+        case NOVA_STATE_BOOTING:    return NOVA_EMOTION_IDLE;
+        case NOVA_STATE_CONNECTING: return NOVA_EMOTION_THINKING;
+        case NOVA_STATE_IDLE:       return NOVA_EMOTION_IDLE;
+        case NOVA_STATE_LISTENING:  return NOVA_EMOTION_LISTENING;
+        case NOVA_STATE_THINKING:   return NOVA_EMOTION_THINKING;
+        case NOVA_STATE_SPEAKING:   return NOVA_EMOTION_SPEAKING;
+        case NOVA_STATE_EXECUTING:  return NOVA_EMOTION_HAPPY;
+        case NOVA_STATE_SLEEPING:   return NOVA_EMOTION_SLEEPING;
+        case NOVA_STATE_OFFLINE:    return NOVA_EMOTION_SAD;
+        case NOVA_STATE_ERROR:      return NOVA_EMOTION_ERROR;
+        default:                    return NOVA_EMOTION_IDLE;
+    }
+}
+
+static void lock_and_init_if_needed(void) {
+    if (s_mutex == NULL) {
+        nova_emotion_init();
+    }
+}
+
+void nova_emotion_set(nova_emotion_t emotion) {
+    if (emotion >= NOVA_EMOTION_COUNT) {
+        emotion = NOVA_EMOTION_IDLE;
+    }
+    lock_and_init_if_needed();
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_state.emotion = emotion;
+        xSemaphoreGive(s_mutex);
+    } else {
+        s_state.emotion = emotion;
+    }
+}
+
+void nova_emotion_set_privacy(bool mic_active, bool cam_active) {
+    lock_and_init_if_needed();
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_state.mic_active = mic_active;
+        s_state.cam_active = cam_active;
+        xSemaphoreGive(s_mutex);
+    } else {
+        s_state.mic_active = mic_active;
+        s_state.cam_active = cam_active;
+    }
+}
+
+void nova_emotion_set_mic_active(bool mic_active) {
+    lock_and_init_if_needed();
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_state.mic_active = mic_active;
+        xSemaphoreGive(s_mutex);
+    } else {
+        s_state.mic_active = mic_active;
+    }
+}
+
+void nova_emotion_set_cam_active(bool cam_active) {
+    lock_and_init_if_needed();
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_state.cam_active = cam_active;
+        xSemaphoreGive(s_mutex);
+    } else {
+        s_state.cam_active = cam_active;
+    }
+}
+
+uint32_t nova_emotion_tick(void) {
+    uint32_t step = 0;
+    lock_and_init_if_needed();
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_state.anim_step++;
+        step = s_state.anim_step;
+        xSemaphoreGive(s_mutex);
+    } else {
+        step = ++s_state.anim_step;
+    }
+    return step;
+}
+
+void nova_emotion_get_state(nova_emotion_state_t *out_state) {
+    if (!out_state) return;
+    lock_and_init_if_needed();
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        *out_state = s_state;
+        xSemaphoreGive(s_mutex);
+    } else {
+        *out_state = s_state;
+    }
+}
+
+void nova_emotion_set_state(const nova_emotion_state_t *state) {
+    if (!state) return;
+    lock_and_init_if_needed();
+    nova_emotion_state_t sanitized = *state;
+    if (sanitized.emotion >= NOVA_EMOTION_COUNT) {
+        sanitized.emotion = NOVA_EMOTION_IDLE;
+    }
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_state = sanitized;
+        xSemaphoreGive(s_mutex);
+    } else {
+        s_state = sanitized;
+    }
+}
+
+/* ============================================================================
+ * Band-Aware Zero-Dependency RGB565 Vector / Primitive Renderer
+ * ============================================================================ */
+
+typedef struct {
+    uint16_t *buf;
+    uint16_t width;
+    uint16_t total_height;
+    uint16_t y_start;
+    uint16_t band_height;
+    bool swap_bytes;
+} nova_canvas_t;
+
+static inline uint16_t pack_color(uint32_t hex_rgb888, bool swap_bytes) {
+    uint16_t c = NOVA_RGB888_TO_RGB565(hex_rgb888);
+    if (swap_bytes) {
+        c = (uint16_t)((c >> 8) | (c << 8));
+    }
+    return c;
+}
+
+static inline bool clip_rect_bounds(const nova_canvas_t *c,
+                                    int x_lo, int y_lo, int x_hi, int y_hi,
+                                    int *out_x0, int *out_y0, int *out_x1, int *out_y1) {
+    int band_y0 = (int)c->y_start;
+    int band_y1 = (int)(c->y_start + c->band_height) - 1;
+    int max_x = (int)c->width - 1;
+    if (x_hi < 0 || x_lo > max_x) return false;
+    if (y_hi < band_y0 || y_lo > band_y1) return false;
+
+    int x0 = x_lo < 0 ? 0 : x_lo;
+    int x1 = x_hi > max_x ? max_x : x_hi;
+    int y0 = y_lo < band_y0 ? band_y0 : y_lo;
+    int y1 = y_hi > band_y1 ? band_y1 : y_hi;
+    if (x0 > x1 || y0 > y1) return false;
+
+    if (out_x0) *out_x0 = x0;
+    if (out_y0) *out_y0 = y0;
+    if (out_x1) *out_x1 = x1;
+    if (out_y1) *out_y1 = y1;
+    return true;
+}
+
+static inline void put_px(const nova_canvas_t *c, int x, int y, uint16_t color) {
+    if (x < 0 || x >= (int)c->width) return;
+    if (y < (int)c->y_start || y >= (int)(c->y_start + c->band_height)) return;
+    c->buf[(size_t)(y - (int)c->y_start) * c->width + (size_t)x] = color;
+}
+
+static void fill_rect(const nova_canvas_t *c, int x, int y, int w, int h, uint16_t color) {
+    if (w <= 0 || h <= 0) return;
+    int x0, y0, x1, y1;
+    if (!clip_rect_bounds(c, x, y, x + w - 1, y + h - 1, &x0, &y0, &x1, &y1)) return;
+    for (int py = y0; py <= y1; py++) {
+        uint16_t *row = &c->buf[(size_t)(py - (int)c->y_start) * c->width];
+        for (int px = x0; px <= x1; px++) {
+            row[px] = color;
+        }
+    }
+}
+
+static void fill_circle(const nova_canvas_t *c, int cx, int cy, int r, uint16_t color) {
+    if (r <= 0) return;
+    int x0, y0, x1, y1;
+    if (!clip_rect_bounds(c, cx - r, cy - r, cx + r, cy + r, &x0, &y0, &x1, &y1)) return;
+    int r2 = r * r;
+    for (int py = y0; py <= y1; py++) {
+        int dy = py - cy;
+        int dy2 = dy * dy;
+        uint16_t *row = &c->buf[(size_t)(py - (int)c->y_start) * c->width];
+        for (int px = x0; px <= x1; px++) {
+            int dx = px - cx;
+            if (dx * dx + dy2 <= r2) {
+                row[px] = color;
+            }
+        }
+    }
+}
+
+static void draw_circle_ring(const nova_canvas_t *c, int cx, int cy, int r_outer, int thickness, uint16_t color) {
+    if (r_outer <= 0 || thickness <= 0) return;
+    int x0, y0, x1, y1;
+    if (!clip_rect_bounds(c, cx - r_outer, cy - r_outer, cx + r_outer, cy + r_outer, &x0, &y0, &x1, &y1)) return;
+    int r_in = r_outer - thickness;
+    if (r_in < 0) r_in = 0;
+    int ro2 = r_outer * r_outer;
+    int ri2 = r_in * r_in;
+    for (int py = y0; py <= y1; py++) {
+        int dy = py - cy;
+        int dy2 = dy * dy;
+        uint16_t *row = &c->buf[(size_t)(py - (int)c->y_start) * c->width];
+        for (int px = x0; px <= x1; px++) {
+            int dx = px - cx;
+            int d2 = dx * dx + dy2;
+            if (d2 <= ro2 && d2 >= ri2) {
+                row[px] = color;
+            }
+        }
+    }
+}
+
+static void fill_round_rect(const nova_canvas_t *c, int x, int y, int w, int h, int r, uint16_t color) {
+    if (w <= 0 || h <= 0) return;
+    if (!clip_rect_bounds(c, x, y, x + w - 1, y + h - 1, NULL, NULL, NULL, NULL)) return;
+    if (r * 2 > w) r = w / 2;
+    if (r * 2 > h) r = h / 2;
+    if (r <= 0) {
+        fill_rect(c, x, y, w, h, color);
+        return;
+    }
+    fill_rect(c, x + r, y, w - 2 * r, h, color);
+    fill_rect(c, x, y + r, r, h - 2 * r, color);
+    fill_rect(c, x + w - r, y + r, r, h - 2 * r, color);
+    fill_circle(c, x + r, y + r, r, color);
+    fill_circle(c, x + w - r - 1, y + r, r, color);
+    fill_circle(c, x + r, y + h - r - 1, r, color);
+    fill_circle(c, x + w - r - 1, y + h - r - 1, r, color);
+}
+
+static void draw_thick_line(const nova_canvas_t *c, int x0, int y0, int x1, int y1, int radius, uint16_t color) {
+    int pad = radius > 1 ? radius : 0;
+    int min_x = (x0 < x1 ? x0 : x1) - pad;
+    int max_x = (x0 > x1 ? x0 : x1) + pad;
+    int min_y = (y0 < y1 ? y0 : y1) - pad;
+    int max_y = (y0 > y1 ? y0 : y1) + pad;
+    if (!clip_rect_bounds(c, min_x, min_y, max_x, max_y, NULL, NULL, NULL, NULL)) return;
+
+    int dx = abs(x1 - x0);
+    int sx = x0 < x1 ? 1 : -1;
+    int dy = -abs(y1 - y0);
+    int sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;
+
+    while (1) {
+        if (radius <= 1) {
+            put_px(c, x0, y0, color);
+        } else {
+            fill_circle(c, x0, y0, radius, color);
+        }
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x0 += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y0 += sy;
+        }
+    }
+}
+
+/* Draw upper (top_half=true: ^) or lower (top_half=false: U) thick circular arc */
+static void draw_semi_arc(const nova_canvas_t *c, int cx, int cy, int r_outer, int thickness, bool top_half, uint16_t color) {
+    if (r_outer <= 0 || thickness <= 0) return;
+    int y_min = top_half ? (cy - r_outer) : cy;
+    int y_max = top_half ? cy : (cy + r_outer);
+    int x0, y0, x1, y1;
+    if (!clip_rect_bounds(c, cx - r_outer, y_min, cx + r_outer, y_max, &x0, &y0, &x1, &y1)) return;
+    int r_in = r_outer - thickness;
+    if (r_in < 0) r_in = 0;
+    int ro2 = r_outer * r_outer;
+    int ri2 = r_in * r_in;
+    for (int py = y0; py <= y1; py++) {
+        int dy = py - cy;
+        int dy2 = dy * dy;
+        uint16_t *row = &c->buf[(size_t)(py - (int)c->y_start) * c->width];
+        for (int px = x0; px <= x1; px++) {
+            int dx = px - cx;
+            int d2 = dx * dx + dy2;
+            if (d2 <= ro2 && d2 >= ri2) {
+                row[px] = color;
+            }
+        }
+    }
+}
+
+static void draw_glyph_z(const nova_canvas_t *c, int x, int y, int scale, uint16_t color) {
+    if (scale <= 0) return;
+    if (!clip_rect_bounds(c, x, y, x + 5 * scale - 1, y + 7 * scale - 1, NULL, NULL, NULL, NULL)) return;
+    static const uint8_t z_rows[7] = {
+        0b11111,
+        0b00001,
+        0b00010,
+        0b00100,
+        0b01000,
+        0b10000,
+        0b11111,
+    };
+    for (int r = 0; r < 7; r++) {
+        for (int col = 0; col < 5; col++) {
+            if (z_rows[r] & (1U << (4 - col))) {
+                fill_rect(c, x + col * scale, y + r * scale, scale, scale, color);
+            }
+        }
+    }
+}
+
+static void draw_privacy_badges(const nova_canvas_t *c, const nova_emotion_state_t *st) {
+    int w = (int)c->width;
+    int h = (int)c->total_height;
+    int min_d = w < h ? w : h;
+    int badge_r = clamp_i(min_d / 20, 6, 14);
+    int pad = clamp_i(min_d / 24, 6, 14);
+    int cy = pad + badge_r;
+
+    int cam_cx = w - pad - badge_r;
+    int mic_cx = cam_cx - (badge_r * 2 + pad / 2 + 2);
+
+    uint16_t dim_bg = pack_color(NOVA_COLOR_BADGE_DIM_HEX, c->swap_bytes);
+    uint16_t fg = pack_color(NOVA_COLOR_BADGE_FG_HEX, c->swap_bytes);
+    uint16_t mic_bg = st->mic_active ? pack_color(NOVA_COLOR_MIC_ACTIVE_HEX, c->swap_bytes) : dim_bg;
+    uint16_t cam_bg = st->cam_active ? pack_color(NOVA_COLOR_CAM_ACTIVE_HEX, c->swap_bytes) : dim_bg;
+
+    /* Microphone badge */
+    fill_circle(c, mic_cx, cy, badge_r, mic_bg);
+    if (st->mic_active) {
+        int mw = clamp_i(badge_r / 2, 2, 5);
+        int mh = clamp_i(badge_r, 5, 10);
+        fill_round_rect(c, mic_cx - mw / 2, cy - mh / 2 - 1, mw, mh, 1, fg);
+        fill_rect(c, mic_cx - mw, cy + mh / 2 - 1, mw * 2 + 1, 2, fg);
+        fill_rect(c, mic_cx, cy + mh / 2, 1, 3, fg);
+    } else {
+        fill_circle(c, mic_cx, cy, clamp_i(badge_r / 4, 2, 4), pack_color(NOVA_COLOR_BEZEL_HEX, c->swap_bytes));
+    }
+
+    /* Camera badge */
+    fill_circle(c, cam_cx, cy, badge_r, cam_bg);
+    if (st->cam_active) {
+        int cw = clamp_i(badge_r, 6, 14);
+        int ch = clamp_i((badge_r * 2) / 3, 4, 10);
+        fill_round_rect(c, cam_cx - cw / 2, cy - ch / 2, cw, ch, 2, fg);
+        fill_circle(c, cam_cx, cy, clamp_i(ch / 3, 2, 4), cam_bg);
+    } else {
+        fill_circle(c, cam_cx, cy, clamp_i(badge_r / 4, 2, 4), pack_color(NOVA_COLOR_BEZEL_HEX, c->swap_bytes));
+    }
+}
+
+static uint32_t eye_color_for_emotion(nova_emotion_t emotion) {
+    switch (emotion) {
+        case NOVA_EMOTION_IDLE:      return NOVA_COLOR_EYE_IDLE_HEX;
+        case NOVA_EMOTION_LISTENING: return NOVA_COLOR_EYE_LISTEN_HEX;
+        case NOVA_EMOTION_THINKING:  return NOVA_COLOR_EYE_THINK_HEX;
+        case NOVA_EMOTION_SPEAKING:  return NOVA_COLOR_EYE_SPEAK_HEX;
+        case NOVA_EMOTION_HAPPY:     return NOVA_COLOR_EYE_HAPPY_HEX;
+        case NOVA_EMOTION_SAD:       return NOVA_COLOR_EYE_SAD_HEX;
+        case NOVA_EMOTION_SURPRISED: return NOVA_COLOR_EYE_SURPRISED_HEX;
+        case NOVA_EMOTION_SLEEPING:  return NOVA_COLOR_EYE_SLEEP_HEX;
+        case NOVA_EMOTION_ERROR:     return NOVA_COLOR_EYE_ERROR_HEX;
+        default:                     return NOVA_COLOR_EYE_IDLE_HEX;
+    }
+}
+
+esp_err_t nova_emotion_render_rgb565_band(uint16_t *band_rgb565,
+                                          uint16_t width,
+                                          uint16_t total_height,
+                                          uint16_t y_start,
+                                          uint16_t band_height,
+                                          const nova_emotion_state_t *state,
+                                          bool swap_bytes) {
+    if (!band_rgb565 || !state) return ESP_ERR_INVALID_ARG;
+    if (width < 64 || total_height < 64 || band_height == 0) return ESP_ERR_INVALID_ARG;
+    if ((uint32_t)y_start + band_height > total_height) return ESP_ERR_INVALID_ARG;
+
+    nova_canvas_t canvas = {
+        .buf = band_rgb565,
+        .width = width,
+        .total_height = total_height,
+        .y_start = y_start,
+        .band_height = band_height,
+        .swap_bytes = swap_bytes,
+    };
+
+    const uint16_t col_bg = pack_color(NOVA_COLOR_BG_HEX, swap_bytes);
+    const uint16_t col_bezel = pack_color(NOVA_COLOR_BEZEL_HEX, swap_bytes);
+    const uint16_t col_eye = pack_color(eye_color_for_emotion(state->emotion), swap_bytes);
+    const uint16_t col_hi = pack_color(NOVA_COLOR_HIGHLIGHT_HEX, swap_bytes);
+    const uint16_t col_mouth = pack_color(NOVA_COLOR_MOUTH_HEX, swap_bytes);
+
+    /* 1. Clear band background */
+    size_t px_count = (size_t)width * band_height;
+    for (size_t i = 0; i < px_count; i++) {
+        band_rgb565[i] = col_bg;
+    }
+
+    int w = (int)width;
+    int h = (int)total_height;
+    int min_d = w < h ? w : h;
+
+    /* Subtle visor inner bezel frame */
+    fill_rect(&canvas, 4, 4, w - 8, 2, col_bezel);
+    fill_rect(&canvas, 4, h - 6, w - 8, 2, col_bezel);
+    fill_rect(&canvas, 4, 4, 2, h - 8, col_bezel);
+    fill_rect(&canvas, w - 6, 4, 2, h - 8, col_bezel);
+
+    /* 2. Privacy badges in top-right corner */
+    draw_privacy_badges(&canvas, state);
+
+    /* 3. Face geometry scaled to panel dimensions */
+    int eye_y = (h * 43) / 100;
+    int lx = (w * 32) / 100;
+    int rx = (w * 68) / 100;
+    int eye_w = clamp_i((min_d * 18) / 100, 14, 60);
+    int eye_h = clamp_i((min_d * 22) / 100, 16, 72);
+    int eye_r = clamp_i(eye_w / 3, 4, 18);
+    int mouth_y = (h * 72) / 100;
+    int mouth_cx = w / 2;
+
+    bool is_blink = ((state->anim_step % 32U) == 31U) &&
+                    (state->emotion == NOVA_EMOTION_IDLE ||
+                     state->emotion == NOVA_EMOTION_LISTENING ||
+                     state->emotion == NOVA_EMOTION_HAPPY ||
+                     state->emotion == NOVA_EMOTION_SPEAKING);
+
+    /* 4. Render Eyes + Emotion-specific accents */
+    if (is_blink) {
+        int slit_h = clamp_i(min_d / 48, 3, 6);
+        fill_round_rect(&canvas, lx - eye_w / 2, eye_y - slit_h / 2, eye_w, slit_h, 2, col_eye);
+        fill_round_rect(&canvas, rx - eye_w / 2, eye_y - slit_h / 2, eye_w, slit_h, 2, col_eye);
+    } else {
+        switch (state->emotion) {
+            case NOVA_EMOTION_IDLE: {
+                int bob = (int)((state->anim_step / 4U) % 2U) ? -1 : 1;
+                fill_round_rect(&canvas, lx - eye_w / 2, eye_y - eye_h / 2 + bob, eye_w, eye_h, eye_r, col_eye);
+                fill_round_rect(&canvas, rx - eye_w / 2, eye_y - eye_h / 2 + bob, eye_w, eye_h, eye_r, col_eye);
+                fill_circle(&canvas, lx - eye_w / 5, eye_y - eye_h / 4 + bob, clamp_i(eye_w / 7, 2, 6), col_hi);
+                fill_circle(&canvas, rx - eye_w / 5, eye_y - eye_h / 4 + bob, clamp_i(eye_w / 7, 2, 6), col_hi);
+                break;
+            }
+            case NOVA_EMOTION_LISTENING: {
+                int pulse_r = eye_w / 2 + 6 + (int)(state->anim_step % 4U) * 3;
+                draw_circle_ring(&canvas, lx, eye_y, pulse_r, 2, col_bezel);
+                draw_circle_ring(&canvas, rx, eye_y, pulse_r, 2, col_bezel);
+                fill_round_rect(&canvas, lx - eye_w / 2, eye_y - eye_h / 2, eye_w, eye_h + 4, eye_r, col_eye);
+                fill_round_rect(&canvas, rx - eye_w / 2, eye_y - eye_h / 2, eye_w, eye_h + 4, eye_r, col_eye);
+                fill_circle(&canvas, lx, eye_y - eye_h / 5, clamp_i(eye_w / 6, 3, 7), col_hi);
+                fill_circle(&canvas, rx, eye_y - eye_h / 5, clamp_i(eye_w / 6, 3, 7), col_hi);
+                break;
+            }
+            case NOVA_EMOTION_THINKING: {
+                int look_dx = 4;
+                int look_dy = -4;
+                fill_round_rect(&canvas, lx - eye_w / 2 + look_dx, eye_y - eye_h / 2 + look_dy, eye_w, (eye_h * 4) / 5, eye_r, col_eye);
+                fill_round_rect(&canvas, rx - eye_w / 2 + look_dx, eye_y - eye_h / 2 + look_dy, eye_w, (eye_h * 4) / 5, eye_r, col_eye);
+                fill_circle(&canvas, lx + look_dx + eye_w / 6, eye_y + look_dy - eye_h / 5, clamp_i(eye_w / 7, 2, 5), col_hi);
+                fill_circle(&canvas, rx + look_dx + eye_w / 6, eye_y + look_dy - eye_h / 5, clamp_i(eye_w / 7, 2, 5), col_hi);
+                break;
+            }
+            case NOVA_EMOTION_SPEAKING: {
+                fill_round_rect(&canvas, lx - eye_w / 2, eye_y - eye_h / 2, eye_w, eye_h, eye_r, col_eye);
+                fill_round_rect(&canvas, rx - eye_w / 2, eye_y - eye_h / 2, eye_w, eye_h, eye_r, col_eye);
+                fill_circle(&canvas, lx - eye_w / 5, eye_y - eye_h / 4, clamp_i(eye_w / 7, 2, 6), col_hi);
+                fill_circle(&canvas, rx - eye_w / 5, eye_y - eye_h / 4, clamp_i(eye_w / 7, 2, 6), col_hi);
+                break;
+            }
+            case NOVA_EMOTION_HAPPY: {
+                int arc_r = clamp_i(eye_w / 2 + 2, 10, 32);
+                int arc_t = clamp_i(min_d / 36, 4, 8);
+                draw_semi_arc(&canvas, lx, eye_y + arc_r / 3, arc_r, arc_t, true, col_eye);
+                draw_semi_arc(&canvas, rx, eye_y + arc_r / 3, arc_r, arc_t, true, col_eye);
+                break;
+            }
+            case NOVA_EMOTION_SAD: {
+                int thick = clamp_i(min_d / 40, 3, 6);
+                draw_thick_line(&canvas, lx - eye_w / 2, eye_y + 4, lx + eye_w / 2, eye_y - 6, thick, col_eye);
+                draw_thick_line(&canvas, rx - eye_w / 2, eye_y - 6, rx + eye_w / 2, eye_y + 4, thick, col_eye);
+                fill_round_rect(&canvas, lx - eye_w / 3, eye_y + 4, (eye_w * 2) / 3, eye_h / 2, 4, col_eye);
+                fill_round_rect(&canvas, rx - eye_w / 3, eye_y + 4, (eye_w * 2) / 3, eye_h / 2, 4, col_eye);
+                /* Teardrop accent */
+                int tear_y = eye_y + eye_h / 2 + 10 + (int)(state->anim_step % 3U) * 2;
+                fill_circle(&canvas, rx + eye_w / 3, tear_y, clamp_i(min_d / 60, 2, 4), col_hi);
+                break;
+            }
+            case NOVA_EMOTION_SURPRISED: {
+                int ring_r = clamp_i(eye_w / 2 + 4, 10, 34);
+                int ring_t = clamp_i(min_d / 36, 4, 8);
+                draw_circle_ring(&canvas, lx, eye_y, ring_r, ring_t, col_eye);
+                draw_circle_ring(&canvas, rx, eye_y, ring_r, ring_t, col_eye);
+                fill_circle(&canvas, lx, eye_y, clamp_i(ring_r / 4, 3, 8), col_hi);
+                fill_circle(&canvas, rx, eye_y, clamp_i(ring_r / 4, 3, 8), col_hi);
+                break;
+            }
+            case NOVA_EMOTION_SLEEPING: {
+                int bar_h = clamp_i(min_d / 45, 3, 6);
+                fill_round_rect(&canvas, lx - eye_w / 2, eye_y, eye_w, bar_h, 2, col_eye);
+                fill_round_rect(&canvas, rx - eye_w / 2, eye_y, eye_w, bar_h, 2, col_eye);
+                /* Floating Zzz glyphs */
+                int drift = (int)(state->anim_step % 4U) * 3;
+                draw_glyph_z(&canvas, rx + eye_w / 2 + 4, eye_y - 16 - drift, 2, col_hi);
+                draw_glyph_z(&canvas, rx + eye_w / 2 + 16, eye_y - 30 - drift, 2, col_eye);
+                draw_glyph_z(&canvas, rx + eye_w / 2 + 28, eye_y - 46 - drift, 3, col_hi);
+                break;
+            }
+            case NOVA_EMOTION_ERROR: {
+                int half = clamp_i(eye_w / 2, 8, 28);
+                int thick = clamp_i(min_d / 48, 3, 6);
+                draw_thick_line(&canvas, lx - half, eye_y - half, lx + half, eye_y + half, thick, col_eye);
+                draw_thick_line(&canvas, lx - half, eye_y + half, lx + half, eye_y - half, thick, col_eye);
+                draw_thick_line(&canvas, rx - half, eye_y - half, rx + half, eye_y + half, thick, col_eye);
+                draw_thick_line(&canvas, rx - half, eye_y + half, rx + half, eye_y - half, thick, col_eye);
+                /* Alert badge top-left */
+                fill_circle(&canvas, 22, 22, 10, col_eye);
+                fill_rect(&canvas, 21, 15, 3, 8, col_hi);
+                fill_rect(&canvas, 21, 25, 3, 3, col_hi);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    /* 5. Render Mouth */
+    switch (state->emotion) {
+        case NOVA_EMOTION_IDLE:
+            draw_semi_arc(&canvas, mouth_cx, mouth_y - 6, clamp_i(min_d / 12, 10, 22), 3, false, col_mouth);
+            break;
+
+        case NOVA_EMOTION_LISTENING: {
+            int mr = clamp_i(min_d / 28, 5, 10) + (int)(state->anim_step % 2U) * 2;
+            draw_circle_ring(&canvas, mouth_cx, mouth_y, mr, 3, col_eye);
+            break;
+        }
+
+        case NOVA_EMOTION_THINKING: {
+            int dot_r = clamp_i(min_d / 48, 3, 6);
+            int spacing = dot_r * 4;
+            int active_idx = (int)(state->anim_step % 3U);
+            for (int i = 0; i < 3; i++) {
+                int dx = (i - 1) * spacing;
+                int r = (i == active_idx) ? (dot_r + 2) : dot_r;
+                uint16_t dc = (i == active_idx) ? col_eye : col_bezel;
+                fill_circle(&canvas, mouth_cx + dx, mouth_y, r, dc);
+            }
+            break;
+        }
+
+        case NOVA_EMOTION_SPEAKING: {
+            /* 5-bar animated voice waveform */
+            int bar_w = clamp_i(min_d / 34, 4, 9);
+            int gap = bar_w + 3;
+            int base_heights[5] = {10, 20, 28, 20, 10};
+            for (int i = 0; i < 5; i++) {
+                uint32_t phase = (state->anim_step + (uint32_t)i) % 4U;
+                int mod = (phase == 0U) ? 4 : (phase == 1U) ? 10 : (phase == 2U) ? 16 : 8;
+                int bh = clamp_i((base_heights[i] + mod) * min_d / 240, 6, 44);
+                int bx = mouth_cx + (i - 2) * gap - bar_w / 2;
+                fill_round_rect(&canvas, bx, mouth_y - bh / 2, bar_w, bh, 2, col_eye);
+            }
+            break;
+        }
+
+        case NOVA_EMOTION_HAPPY:
+            draw_semi_arc(&canvas, mouth_cx, mouth_y - 10, clamp_i(min_d / 8, 16, 34), 4, false, col_eye);
+            break;
+
+        case NOVA_EMOTION_SAD:
+            draw_semi_arc(&canvas, mouth_cx, mouth_y + 12, clamp_i(min_d / 10, 12, 26), 4, true, col_mouth);
+            break;
+
+        case NOVA_EMOTION_SURPRISED:
+            draw_circle_ring(&canvas, mouth_cx, mouth_y, clamp_i(min_d / 18, 8, 16), 4, col_eye);
+            break;
+
+        case NOVA_EMOTION_SLEEPING:
+            fill_round_rect(&canvas, mouth_cx - 8, mouth_y, 16, 4, 2, col_eye);
+            break;
+
+        case NOVA_EMOTION_ERROR: {
+            int half_w = clamp_i(min_d / 10, 14, 28);
+            draw_thick_line(&canvas, mouth_cx - half_w, mouth_y + 4, mouth_cx - half_w / 2, mouth_y - 4, 2, col_eye);
+            draw_thick_line(&canvas, mouth_cx - half_w / 2, mouth_y - 4, mouth_cx, mouth_y + 4, 2, col_eye);
+            draw_thick_line(&canvas, mouth_cx, mouth_y + 4, mouth_cx + half_w / 2, mouth_y - 4, 2, col_eye);
+            draw_thick_line(&canvas, mouth_cx + half_w / 2, mouth_y - 4, mouth_cx + half_w, mouth_y + 4, 2, col_eye);
+            break;
+        }
+
+        default:
+            break;
+    }
+
+    return ESP_OK;
+}
+
+esp_err_t nova_emotion_render_rgb565_frame(uint16_t *fb_rgb565,
+                                           uint16_t width,
+                                           uint16_t height,
+                                           const nova_emotion_state_t *state,
+                                           bool swap_bytes) {
+    return nova_emotion_render_rgb565_band(fb_rgb565, width, height, 0, height, state, swap_bytes);
+}
+
+#ifdef CONFIG_NOVA_LVGL_ENABLE
+esp_err_t nova_emotion_lvgl_bind_canvas(lv_obj_t *canvas, uint16_t width, uint16_t height) {
+    if (!canvas || width < 64 || height < 64) return ESP_ERR_INVALID_ARG;
+    s_lvgl_canvas = canvas;
+    s_lvgl_w = width;
+    s_lvgl_h = height;
+    ESP_LOGI(TAG, "LVGL canvas bound (%ux%u)", (unsigned)width, (unsigned)height);
+    return ESP_OK;
+}
+
+esp_err_t nova_emotion_lvgl_render(const nova_emotion_state_t *state) {
+    if (!s_lvgl_canvas || !state) return ESP_ERR_INVALID_STATE;
+    lv_draw_buf_t *draw_buf = lv_canvas_get_draw_buf(s_lvgl_canvas);
+    if (!draw_buf || !draw_buf->data) return ESP_ERR_INVALID_STATE;
+    esp_err_t err = nova_emotion_render_rgb565_frame((uint16_t *)draw_buf->data, s_lvgl_w, s_lvgl_h, state, false);
+    if (err == ESP_OK) {
+        lv_obj_invalidate(s_lvgl_canvas);
+    }
+    return err;
+}
+#endif

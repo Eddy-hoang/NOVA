@@ -12,11 +12,55 @@ menu "NOVA AIoT Robot Configuration"
         help
             Default GPIO0 (BOOT button, safe post-boot) until dedicated physical PTT pin is verified.
 
+    config NOVA_PTT_GPIO_VERIFIED
+        bool "Enable Physical Push-to-Talk GPIO ISR (enable only after verifying PTT GPIO)"
+        default n
+        help
+            Keep disabled while candidate GPIO0 (BOOT strapping pin) is unverified; software PTT triggers remain active.
+
     config NOVA_LCD_ENABLE_ST7789
         bool "Enable ST7789 SPI LCD Driver (enable only after verifying LCD controller)"
         default n
         help
             Keep disabled until physical LCD controller (ST7789 vs ST7735 vs ILI9341) is confirmed.
+
+    config NOVA_LCD_WIDTH
+        int "LCD Panel Width (pixels)"
+        default 240
+        range 64 480
+        help
+            Horizontal resolution in pixels (default 240; verify 240x240 vs 240x280 vs 240x320 on hardware).
+
+    config NOVA_LCD_HEIGHT
+        int "LCD Panel Height (pixels)"
+        default 240
+        range 64 480
+        help
+            Vertical resolution in pixels (default 240; verify 240x240 vs 240x280 vs 240x320 on hardware).
+
+    config NOVA_LCD_USE_SPI2_HOST
+        bool "Use SPI2_HOST instead of SPI3_HOST for LCD SPI"
+        default n
+        help
+            Default uses SPI3_HOST (matching Xiaozhi CompactWifiBoardS3Cam clue); enable to switch to SPI2_HOST.
+
+    config NOVA_LCD_BGR_ORDER
+        bool "Use BGR color element order for LCD panel"
+        default n
+        help
+            Default uses RGB order; enable if red and blue channels appear swapped on physical LCD.
+
+    config NOVA_LCD_INVERT_COLOR
+        bool "Invert colors on LCD panel"
+        default n
+        help
+            Enable if LCD panel colors appear inverted.
+
+    config NOVA_LVGL_ENABLE
+        bool "Enable LVGL canvas integration hooks for emotion rendering"
+        default n
+        help
+            Enable optional LVGL canvas integration hooks in nova_emotion (requires lvgl component).
 
     config NOVA_CAMERA_VERIFIED
         bool "Enable OV3660 Camera Driver (enable only after verifying camera pinout)"

@@ -1,7 +1,7 @@
 # Project Progress Tracker — NOVA AIoT
 
-> **Cập nhật lần cuối:** 2026-12-01  
-> **Pha hiện tại:** **Phase 4 — Physical ESP32-S3 Robot Integration** *(Partially Complete — Build Verified, Stopped at Firmware Safety Review Gate)*
+> **Cập nhật lần cuối:** 2026-12-11  
+> **Pha hiện tại:** **Phase 4 — Physical ESP32-S3 Robot Integration** *(Partially Complete / In Progress — Awaiting Flash Authorization & Physical Acceptance)*
 
 ---
 
@@ -14,7 +14,7 @@
 | **Phase 2** | Java Backend Foundation & Device Simulator | **Completed (Approved)** | 100% | Core Backend & MQTT Gate *(Approved)* |
 | **Phase 3** | Python AI Engine & Voice MVP (Phase A) | **Completed (Mock Integration Verified)** | 100% | Voice MVP Simulator Gate *(Approved)* |
 | **Phase 3.1** | Real AI Provider Integration, Hardening & Eval | **Completed (Conditional Approval + M4.0 Closed)** | 100% | Real AI Voice Gate *(Approved)* |
-| **Phase 4** | ESP32 Robot Integration | **Phase 4A Passed; 4B Audio & 4C/4D Voice API In Progress** | ~65% | **Gate 4A *(Passed)* — Mic/Loa thật OK, chờ Wi-Fi & `talk` E2E** |
+| **Phase 4** | ESP32 Robot Integration | **Partially Complete / In Progress (Awaiting Flash Authorization & Physical Acceptance)** | ~72% *(Software/Host)* / Gate 4A *(Physical)* | **Gate 4A *(Passed — 2026-12-01 build)*; Wave 1–4 Software & Non-Destructive Gate *(Passed — 2026-12-11)* — Chờ lệnh Flash build mới & nghiệm thu vật lý** |
 | **Phase 5** | Web Application (React + Vite + TS) | Not Started | 0% | Web Dashboard Gate |
 | **Phase 6** | Mobile Application (Flutter + Riverpod) | Not Started | 0% | Mobile MVP Gate |
 | **Phase 7** | AIoT Smart Hub & Automation Rules | Not Started | 0% | Smart Hub Gate |
@@ -41,8 +41,13 @@
   - Kích hoạt thành công `gemini-3.5-flash-lite` (Free Tier + Native Tool Calling; `gemini-2.5-flash` cũ trả `404`), đạt **98.18% Intent Accuracy (`54/55`)**, **100% Tool Selection**, **100% Argument Accuracy**, `0` lỗi bảo mật trên bộ 55 ca tiếng Việt.
   - Chạy thông suốt **Real Hybrid Voice E2E** (`tests/e2e_real_voice_phase3_1.py` + `scripts/run-voice-demo.ps1`) và benchmark thật (`5+5` lượt warm: Text `p50=1591.9ms`, Voice `p50=4448.9ms`, cả cây tiến trình Python `434.23 MB`).
   - Chi tiết: [phase-3.1-completion-report.md](./phase-3.1-completion-report.md).
-- **2026-12-01 (Phase 4 — M4.0 Closure + Non-Destructive Firmware Preparation, Pre-Flash Gate):**
+- **2026-12-01 (Phase 4 — Gate 4A Passed & Phần cứng Audio/Voice API ban đầu):**
   - Đóng điều kiện M4.0: xác minh xoay khóa `GEMINI_API_KEY`, chạy tập đánh giá tiếng Việt độc lập `20/20` (`100%` Intent/Tool/Args/Clarification, `0` lỗi bảo mật) trên `gemini-3.5-flash-lite`.
   - Xác minh Read-Only phần cứng `ESP32-S3` trên `COM11` (`16MB Quad Flash`, `8MB Octal PSRAM`, `Secure Boot=Disabled`, `Flash Encryption=Disabled`, `VDD_SPI_FORCE=1 (3.3V)` đảm bảo `GPIO45` an toàn).
-  - Xây dựng & biên dịch thành công firmware `firmware/robot/` với ESP-IDF `v5.4.4` (`nova_robot.bin = 775,312 bytes`, `82%` trống trong `ota_0`), pass `8/8` host-side firmware tests và `scripts/validate-phase4.ps1`.
-  - Dừng đúng quy trình tại **Firmware Safety Review Gate** (chưa flash, chưa xóa Flash gốc Xiaozhi `v2.5.3`). Chi tiết: [phase-4-completion-report.md](./phase-4-completion-report.md) và [phase-4-master-plan.md](./phase-4-master-plan.md).
+  - Sao lưu 16MB Flash gốc Xiaozhi (`16,777,216 bytes`, SHA-256 `38EB5693DFB8B1422984BA616C8D9EE3097C18D313E5DB4129F23386C8011867`), flash build Phase 4A lên `COM11` (`nova_robot` `eed9e93-dirty`), xác minh thực tế boot, loa MAX98357A (`tone`), micro INMP441 (`mic 2000` thu `32000` mẫu / `31998` nonzero trên `COM11`), và thêm `POST /api/v1/robots/voice-turn` (`X-Device-Token`).
+- **2026-12-11 (Phase 4 — Wave 1–4 Software Integration, Non-Destructive Verification, Awaiting Flash Authorization):**
+  - Checkpoint Git cục bộ `4b0c0f3` (`main`, chưa push); xác minh `nova-postgres` (:5433) & `nova-mosquitto` (:1883) healthy; kiểm tra health runtime tạm thời `:8000/internal/v1/health` (`200`, `mode:hybrid`, `gemini-3.5-flash-lite`, `faster-whisper:tiny`, `piper:vi_VN-vais1000-medium`) và `:8080/actuator/health` (`200`), sau đó dừng sạch.
+  - Đọc manh mối read-only từ bản backup Xiaozhi (`bread-compact-wifi-s3cam`: `ST7789` + `SPI3_HOST`, `OV3660`/`OV2640`/`OV5640`, `iot_button_new_gpio_device`) và `COM11` (`diag`, `mic 2000`, `0` thao tác flash/erase).
+  - Triển khai & kiểm chứng biên dịch/host cho các module mới: WebSocket RFC 6455 client (`firmware/robot/components/protocol/`) + test `robotWebSocketAuthHeartbeatAndCommandAckFlow` (`RobotAndSecurityIntegrationTest` `2/2` pass), Engine 9 biểu cảm + RGB565 renderer (`emotion/`), driver ST7789 có cờ bảo vệ (`display/`, `CONFIG_NOVA_LCD_ENABLE_ST7789=n`), driver camera OV3660 single-shot có cờ bảo vệ (`camera/`, `CONFIG_NOVA_CAMERA_VERIFIED=n`), nút PTT chống dội 30ms & bảo vệ `GPIO0` (`input/`, `CONFIG_NOVA_PTT_GPIO_VERIFIED=n`), và tích hợp đầy đủ trong `app_main.c` + `Kconfig.projbuild`.
+  - Chạy toàn bộ cổng kiểm tra không phá hủy `scripts/validate-phase4.ps1`: **Exit 0** (`validate_phase0.py` `0` lỗi, OpenAPI 3.1 `OK`, Simulators `9/9`, Java Testcontainers `8/8`, AI Engine `13 passed / 3 skipped`, ESP-IDF v5.4.4 build `nova_robot.bin = 987,712 bytes` / `76%` trống `ota_0`, Firmware host tests `14/14`, Git secret hygiene sạch).
+  - **Trạng thái phần cứng:** Bản build mới (`987,712 bytes`) **CHƯA ĐƯỢC FLASH** lên `COM11`. Dừng chờ lệnh cấp phép Flash & nghiệm thu vật lý (`wifi` -> `pair` -> `talk`/`loopback` -> WS -> LCD/Camera/PTT). Chi tiết: [phase-4-completion-report.md](./phase-4-completion-report.md) và [phase-4-master-plan.md](./phase-4-master-plan.md).

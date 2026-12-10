@@ -8,24 +8,170 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "sdkconfig.h"
 
 #include "nova_audio_io.h"
 #include "nova_board_config.h"
+#include "nova_camera.h"
 #include "nova_config.h"
 #include "nova_display.h"
+#include "nova_emotion.h"
+#include "nova_input.h"
 #include "nova_network.h"
 #include "nova_state_machine.h"
 #include "nova_wav.h"
+#include "nova_ws_client.h"
 
 static const char *TAG = "nova_main";
 static nova_runtime_config_t s_cfg;
+static SemaphoreHandle_t s_cfg_mutex = NULL;
+static SemaphoreHandle_t s_audio_mutex = NULL;
+static TaskHandle_t s_ptt_task_handle = NULL;
 
 static void build_hardware_uid(char *out, size_t out_len) {
     uint8_t mac[6] = {0};
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
     snprintf(out, out_len, "nova-esp32s3-%02x%02x%02x%02x%02x%02x",
              mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+}
+
+static void cfg_snapshot(nova_runtime_config_t *out) {
+    if (!out) return;
+    if (!s_cfg_mutex || xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+        *out = s_cfg;
+        if (s_cfg_mutex) xSemaphoreGive(s_cfg_mutex);
+    } else {
+        *out = s_cfg;
+    }
+}
+
+static void sync_state_and_display(nova_robot_state_t next_state,
+                                   const char *reason,
+                                   bool mic_active,
+                                   bool cam_active) {
+    nova_sm_transition(next_state, reason);
+    nova_robot_state_t effective = nova_sm_get();
+    nova_emotion_t emotion = nova_emotion_from_robot_state(effective);
+    nova_emotion_set(emotion);
+    nova_emotion_set_privacy(mic_active, cam_active);
+    uint32_t step = nova_emotion_tick();
+    (void)nova_display_draw_emotion(emotion, mic_active, cam_active, step);
+    if (nova_ws_is_connected()) {
+        (void)nova_ws_send_heartbeat(nova_sm_name(effective));
+    }
+}
+
+static const char *on_ws_state_provider(void *user_ctx) {
+    (void)user_ctx;
+    return nova_sm_name(nova_sm_get());
+}
+
+static bool on_ws_net_ready(void *user_ctx) {
+    (void)user_ctx;
+    return nova_wifi_is_connected();
+}
+
+static void on_ws_conn_changed(bool connected, void *user_ctx) {
+    (void)user_ctx;
+    ESP_LOGI(TAG, "WebSocket link %s (fsm=%s)",
+             connected ? "ONLINE" : "OFFLINE",
+             nova_sm_name(nova_sm_get()));
+}
+
+static bool on_ws_command(const char *command_id, const char *action, int value, void *user_ctx) {
+    (void)user_ctx;
+    if (!action) {
+        return false;
+    }
+
+    int clamped = value;
+    if (clamped < 0) clamped = 0;
+    if (clamped > 100) clamped = 100;
+
+    if (strcmp(action, "SET_VOLUME") == 0) {
+        nova_speaker_set_volume(clamped);
+        if (!s_cfg_mutex || xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+            s_cfg.volume = clamped;
+            (void)nova_config_save_settings(s_cfg.volume, s_cfg.brightness);
+            if (s_cfg_mutex) xSemaphoreGive(s_cfg_mutex);
+        }
+        ESP_LOGI(TAG, "WS command %s SET_VOLUME(%d) -> SUCCESS",
+                 command_id ? command_id : "-", clamped);
+        return true;
+    }
+
+    if (strcmp(action, "SET_BRIGHTNESS") == 0) {
+#ifdef CONFIG_NOVA_LCD_ENABLE_ST7789
+        if (!nova_display_is_panel_ready()) {
+            ESP_LOGW(TAG, "WS command %s SET_BRIGHTNESS(%d) rejected: ST7789 panel not ready",
+                     command_id ? command_id : "-", clamped);
+            return false;
+        }
+        esp_err_t err = nova_display_set_brightness(clamped);
+        if (err != ESP_OK) {
+            ESP_LOGW(TAG, "WS command %s SET_BRIGHTNESS(%d) failed: %s",
+                     command_id ? command_id : "-", clamped, esp_err_to_name(err));
+            return false;
+        }
+        if (!s_cfg_mutex || xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+            s_cfg.brightness = clamped;
+            (void)nova_config_save_settings(s_cfg.volume, s_cfg.brightness);
+            if (s_cfg_mutex) xSemaphoreGive(s_cfg_mutex);
+        }
+        ESP_LOGI(TAG, "WS command %s SET_BRIGHTNESS(%d) -> SUCCESS",
+                 command_id ? command_id : "-", clamped);
+        return true;
+#else
+        ESP_LOGW(TAG,
+                 "WS command %s SET_BRIGHTNESS(%d) rejected: LCD ST7789 driver disabled (CONFIG_NOVA_LCD_ENABLE_ST7789=n)",
+                 command_id ? command_id : "-", clamped);
+        return false;
+#endif
+    }
+
+    ESP_LOGW(TAG, "WS command %s unsupported action '%s' -> FAILED",
+             command_id ? command_id : "-", action);
+    return false;
+}
+
+static esp_err_t start_ws_client_if_provisioned(void) {
+    nova_runtime_config_t cfg;
+    cfg_snapshot(&cfg);
+    if (cfg.backend_base_url[0] == '\0' || cfg.device_token[0] == '\0') {
+        ESP_LOGI(TAG, "WebSocket client standby (waiting for backend URL & device_token via 'pair <code>')");
+        return ESP_ERR_INVALID_STATE;
+    }
+
+    nova_ws_client_config_t ws_cfg = {
+        .url = cfg.backend_base_url,
+        .device_token = cfg.device_token,
+        .ca_cert_pem = NULL,
+        .skip_tls_cert_verify = false,
+        .heartbeat_interval_ms = 0,
+        .connect_timeout_ms = 0,
+        .task_stack_size = 0,
+        .task_priority = 0,
+        .command_cb = on_ws_command,
+        .conn_cb = on_ws_conn_changed,
+        .state_cb = on_ws_state_provider,
+        .net_ready_cb = on_ws_net_ready,
+        .user_ctx = NULL,
+    };
+    esp_err_t err = nova_ws_client_start(&ws_cfg);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "nova_ws_client_start failed: %s", esp_err_to_name(err));
+    }
+    return err;
+}
+
+static void on_camera_privacy_change(bool cam_active, void *user_ctx) {
+    (void)user_ctx;
+    nova_emotion_state_t cur;
+    nova_emotion_get_state(&cur);
+    uint32_t step = nova_emotion_tick();
+    (void)nova_display_draw_emotion(cur.emotion, cur.mic_active, cam_active, step);
 }
 
 static uint32_t clamp_record_ms(const char *arg) {
@@ -48,15 +194,20 @@ static void compute_peak_and_zero_stats(const int16_t *pcm, size_t count, int32_
 }
 
 static void cmd_mic_test(uint32_t duration_ms, bool play_loopback) {
+    if (s_audio_mutex && xSemaphoreTake(s_audio_mutex, 0) != pdTRUE) {
+        ESP_LOGW(TAG, "Audio busy; skipping mic test");
+        return;
+    }
+
     size_t max_samples = (size_t)((uint64_t)NOVA_AUDIO_SAMPLE_RATE_HZ * duration_ms / 1000ULL);
     int16_t *pcm = heap_caps_malloc(max_samples * sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!pcm) {
         ESP_LOGE(TAG, "PSRAM alloc failed for mic buffer (%u samples)", (unsigned)max_samples);
+        if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
         return;
     }
 
-    nova_sm_transition(NOVA_STATE_LISTENING, play_loopback ? "uart_loopback" : "uart_mic_test");
-    nova_emotion_render_state(nova_sm_get(), true, false);
+    sync_state_and_display(NOVA_STATE_LISTENING, play_loopback ? "uart_loopback" : "uart_mic_test", true, false);
 
     size_t recorded = 0;
     float rms = 0.0f;
@@ -69,8 +220,7 @@ static void cmd_mic_test(uint32_t duration_ms, bool play_loopback) {
                  (unsigned)duration_ms, (unsigned)recorded, (unsigned)nonzero, (int)peak, rms);
 
         if (play_loopback && recorded > 0) {
-            nova_sm_transition(NOVA_STATE_SPEAKING, "uart_loopback_play");
-            nova_emotion_render_state(nova_sm_get(), false, false);
+            sync_state_and_display(NOVA_STATE_SPEAKING, "uart_loopback_play", false, false);
             esp_err_t perr = nova_speaker_play_pcm16(pcm, recorded);
             ESP_LOGI(TAG, "LOOPBACK_PLAY_RESULT err=%s", esp_err_to_name(perr));
         }
@@ -79,17 +229,28 @@ static void cmd_mic_test(uint32_t duration_ms, bool play_loopback) {
     }
 
     free(pcm);
-    nova_sm_transition(nova_wifi_is_connected() ? NOVA_STATE_IDLE : NOVA_STATE_OFFLINE, "mic_test_done");
-    nova_emotion_render_state(nova_sm_get(), false, false);
+    sync_state_and_display(nova_wifi_is_connected() ? NOVA_STATE_IDLE : NOVA_STATE_OFFLINE,
+                           "mic_test_done", false, false);
+    if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
 }
 
 static void cmd_talk_turn(uint32_t duration_ms) {
-    if (!nova_wifi_is_connected()) {
-        ESP_LOGW(TAG, "TALK aborted: Wi-Fi is not connected (run: wifi <ssid> <pass> [backend_url])");
+    if (s_audio_mutex && xSemaphoreTake(s_audio_mutex, 0) != pdTRUE) {
+        ESP_LOGW(TAG, "Audio turn already in progress; ignoring trigger");
         return;
     }
-    if (s_cfg.device_token[0] == '\0') {
+
+    nova_runtime_config_t cfg;
+    cfg_snapshot(&cfg);
+
+    if (!nova_wifi_is_connected()) {
+        ESP_LOGW(TAG, "TALK aborted: Wi-Fi is not connected (run: wifi <ssid> <pass> [backend_url])");
+        if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
+        return;
+    }
+    if (cfg.device_token[0] == '\0') {
         ESP_LOGW(TAG, "TALK aborted: Robot not provisioned (run: pair <pairingCode>)");
+        if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
         return;
     }
 
@@ -98,11 +259,11 @@ static void cmd_talk_turn(uint32_t duration_ms) {
     uint8_t *wav_buf = heap_caps_malloc(wav_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!wav_buf) {
         ESP_LOGE(TAG, "PSRAM alloc failed for WAV capture (%u bytes)", (unsigned)wav_cap);
+        if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
         return;
     }
 
-    nova_sm_transition(NOVA_STATE_LISTENING, "voice_turn_ptt");
-    nova_emotion_render_state(nova_sm_get(), true, false);
+    sync_state_and_display(NOVA_STATE_LISTENING, "voice_turn_ptt", true, false);
 
     size_t recorded = 0;
     float rms = 0.0f;
@@ -111,7 +272,10 @@ static void cmd_talk_turn(uint32_t duration_ms) {
     if (err != ESP_OK || recorded == 0) {
         free(wav_buf);
         ESP_LOGE(TAG, "TALK mic capture failed: %s", esp_err_to_name(err));
-        nova_sm_transition(NOVA_STATE_ERROR, "mic_error");
+        sync_state_and_display(NOVA_STATE_ERROR, "mic_error", false, false);
+        sync_state_and_display(nova_wifi_is_connected() ? NOVA_STATE_IDLE : NOVA_STATE_OFFLINE,
+                               "mic_error_recover", false, false);
+        if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
         return;
     }
 
@@ -119,27 +283,68 @@ static void cmd_talk_turn(uint32_t duration_ms) {
     nova_wav_write_header(wav_buf, NOVA_AUDIO_SAMPLE_RATE_HZ, NOVA_AUDIO_CHANNELS,
                           NOVA_AUDIO_BITS_PER_SAMPLE, (uint32_t)pcm_bytes);
 
-    nova_sm_transition(NOVA_STATE_THINKING, "voice_turn_upload");
-    nova_emotion_render_state(nova_sm_get(), false, false);
+    sync_state_and_display(NOVA_STATE_THINKING, "voice_turn_upload", false, false);
 
     uint8_t *reply_wav = NULL;
     size_t reply_len = 0;
-    err = nova_protocol_voice_turn(&s_cfg, wav_buf, NOVA_WAV_HEADER_SIZE + pcm_bytes, &reply_wav, &reply_len);
+    err = nova_protocol_voice_turn(&cfg, wav_buf, NOVA_WAV_HEADER_SIZE + pcm_bytes, &reply_wav, &reply_len);
     free(wav_buf);
 
     if (err == ESP_OK && reply_wav && reply_len > NOVA_WAV_HEADER_SIZE) {
-        nova_sm_transition(NOVA_STATE_SPEAKING, "voice_turn_reply");
-        nova_emotion_render_state(nova_sm_get(), false, false);
+        sync_state_and_display(NOVA_STATE_SPEAKING, "voice_turn_reply", false, false);
         nova_speaker_play_wav(reply_wav, reply_len);
         free(reply_wav);
     } else {
         free(reply_wav);
         ESP_LOGE(TAG, "TALK request failed (%s)", esp_err_to_name(err));
+        sync_state_and_display(NOVA_STATE_ERROR, "voice_turn_error", false, false);
     }
 
-    nova_sm_transition(nova_wifi_is_connected() ? NOVA_STATE_IDLE : NOVA_STATE_OFFLINE, "voice_turn_done");
-    nova_emotion_render_state(nova_sm_get(), false, false);
+    sync_state_and_display(nova_wifi_is_connected() ? NOVA_STATE_IDLE : NOVA_STATE_OFFLINE,
+                           "voice_turn_done", false, false);
     nova_diag_log_resources("post_talk");
+    if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
+}
+
+static void ptt_worker_task(void *arg) {
+    (void)arg;
+    while (1) {
+        (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        ESP_LOGI(TAG, "PTT press accepted -> starting voice turn (4000 ms)");
+        cmd_talk_turn(4000);
+    }
+}
+
+static void on_input_event(nova_input_event_t event) {
+    ESP_LOGI(TAG, "Input event: %s (phys_gpio=%d)",
+             nova_input_event_name(event),
+             nova_input_is_physical_gpio_enabled() ? 1 : 0);
+    if (event == NOVA_INPUT_EVENT_PRESS && s_ptt_task_handle != NULL) {
+        xTaskNotifyGive(s_ptt_task_handle);
+    }
+}
+
+static void cmd_cam_capture(void) {
+    esp_err_t err = nova_camera_init();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "CAM_CAPTURE aborted at init: %s", esp_err_to_name(err));
+        return;
+    }
+
+    uint8_t *jpg = NULL;
+    size_t jpg_len = 0;
+    err = nova_camera_capture_jpeg(&jpg, &jpg_len);
+    if (err == ESP_OK && jpg != NULL) {
+        ESP_LOGI(TAG, "CAM_CAPTURE_OK jpeg_bytes=%u", (unsigned)jpg_len);
+    } else {
+        ESP_LOGW(TAG, "CAM_CAPTURE failed: %s", esp_err_to_name(err));
+    }
+
+    nova_camera_free_buffer(jpg);
+    esp_err_t derr = nova_camera_deinit();
+    if (derr != ESP_OK) {
+        ESP_LOGW(TAG, "CAM_CAPTURE deinit: %s", esp_err_to_name(derr));
+    }
 }
 
 static char *next_arg(char **cursor) {
@@ -179,18 +384,31 @@ static void handle_console_line(char *line) {
     }
 
     if (strcmp(cmd, "help") == 0) {
-        ESP_LOGI(TAG, "Commands: help | diag | tone [hz] [ms] | mic [ms] | loopback [ms] | vol <0-100> | bright <0-100> | wifi <ssid> <pass> [backend_url] | pair <code> | talk [ms] | factory_reset CONFIRM");
+        ESP_LOGI(TAG,
+                 "Commands: help | diag | tone [hz] [ms] | mic [ms] | loopback [ms] | vol <0-100> | bright <0-100> | "
+                 "emotion <name> | cam_capture | ptt [press|release|long] | wifi <ssid> <pass> [backend_url] | "
+                 "pair <code> | talk [ms] | factory_reset CONFIRM");
     } else if (strcmp(cmd, "diag") == 0) {
         char uid[40];
         build_hardware_uid(uid, sizeof(uid));
-        ESP_LOGI(TAG, "DIAG state=%s wifi=%d provisioned=%d hardwareUid=%s backend=%s vol=%d bright=%d",
+        nova_runtime_config_t cfg;
+        cfg_snapshot(&cfg);
+        nova_emotion_state_t em_state;
+        nova_emotion_get_state(&em_state);
+        ESP_LOGI(TAG,
+                 "DIAG state=%s wifi=%d provisioned=%d ws=%d emotion=%s lcd_drv=%d cam_drv=%d "
+                 "hardwareUid=%s backend=%s vol=%d bright=%d",
                  nova_sm_name(nova_sm_get()),
                  nova_wifi_is_connected() ? 1 : 0,
-                 s_cfg.device_token[0] != '\0' ? 1 : 0,
+                 cfg.device_token[0] != '\0' ? 1 : 0,
+                 nova_ws_is_connected() ? 1 : 0,
+                 nova_emotion_name(em_state.emotion),
+                 nova_display_is_panel_ready() ? 1 : 0,
+                 nova_camera_is_initialized() ? 1 : 0,
                  uid,
-                 s_cfg.backend_base_url,
-                 s_cfg.volume,
-                 s_cfg.brightness);
+                 cfg.backend_base_url,
+                 cfg.volume,
+                 cfg.brightness);
         nova_diag_log_resources("cmd_diag");
     } else if (strcmp(cmd, "tone") == 0) {
         char *a1 = next_arg(&saveptr);
@@ -214,23 +432,69 @@ static void handle_console_line(char *line) {
         int v = atoi(a1);
         if (v < 0) v = 0;
         if (v > 100) v = 100;
-        s_cfg.volume = v;
         nova_speaker_set_volume(v);
-        nova_config_save_settings(s_cfg.volume, s_cfg.brightness);
-        ESP_LOGI(TAG, "VOLUME_SET value=%d", s_cfg.volume);
+        if (!s_cfg_mutex || xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+            s_cfg.volume = v;
+            nova_config_save_settings(s_cfg.volume, s_cfg.brightness);
+            if (s_cfg_mutex) xSemaphoreGive(s_cfg_mutex);
+        }
+        ESP_LOGI(TAG, "VOLUME_SET value=%d", v);
     } else if (strcmp(cmd, "bright") == 0) {
         char *a1 = next_arg(&saveptr);
         if (!a1) {
-            ESP_LOGI(TAG, "Current brightness=%d", s_cfg.brightness);
+            nova_runtime_config_t cfg;
+            cfg_snapshot(&cfg);
+            ESP_LOGI(TAG, "Current brightness=%d (lcd_drv=%d)",
+                     cfg.brightness, nova_display_is_panel_ready() ? 1 : 0);
             return;
         }
         int b = atoi(a1);
         if (b < 0) b = 0;
         if (b > 100) b = 100;
-        s_cfg.brightness = b;
-        nova_display_set_brightness(b);
-        nova_config_save_settings(s_cfg.volume, s_cfg.brightness);
-        ESP_LOGI(TAG, "BRIGHTNESS_SET value=%d", s_cfg.brightness);
+        esp_err_t berr = nova_display_set_brightness(b);
+        if (!s_cfg_mutex || xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+            s_cfg.brightness = b;
+            nova_config_save_settings(s_cfg.volume, s_cfg.brightness);
+            if (s_cfg_mutex) xSemaphoreGive(s_cfg_mutex);
+        }
+        ESP_LOGI(TAG, "BRIGHTNESS_SET value=%d err=%s lcd_drv=%d",
+                 b, esp_err_to_name(berr), nova_display_is_panel_ready() ? 1 : 0);
+    } else if (strcmp(cmd, "emotion") == 0) {
+        char *a1 = next_arg(&saveptr);
+        nova_emotion_t em = NOVA_EMOTION_IDLE;
+        if (!a1 || !nova_emotion_from_name(a1, &em)) {
+            ESP_LOGW(TAG, "Usage: emotion <IDLE|LISTENING|THINKING|SPEAKING|HAPPY|SAD|SURPRISED|SLEEPING|ERROR>");
+            return;
+        }
+        nova_emotion_state_t cur;
+        nova_emotion_get_state(&cur);
+        nova_emotion_set(em);
+        uint32_t step = nova_emotion_tick();
+        esp_err_t err = nova_display_draw_emotion(em, cur.mic_active, cur.cam_active, step);
+        ESP_LOGI(TAG, "EMOTION_SET emotion=%s fsm=%s err=%s",
+                 nova_emotion_name(em),
+                 nova_sm_name(nova_sm_get()),
+                 esp_err_to_name(err));
+    } else if (strcmp(cmd, "cam_capture") == 0) {
+        cmd_cam_capture();
+    } else if (strcmp(cmd, "ptt") == 0) {
+        char *a1 = next_arg(&saveptr);
+        nova_input_event_t ev = NOVA_INPUT_EVENT_PRESS;
+        if (a1) {
+            if (strcmp(a1, "press") == 0) {
+                ev = NOVA_INPUT_EVENT_PRESS;
+            } else if (strcmp(a1, "release") == 0) {
+                ev = NOVA_INPUT_EVENT_RELEASE;
+            } else if (strcmp(a1, "long") == 0) {
+                ev = NOVA_INPUT_EVENT_LONG_PRESS;
+            } else {
+                ESP_LOGW(TAG, "Usage: ptt [press|release|long]");
+                return;
+            }
+        }
+        esp_err_t err = nova_input_trigger_event(ev);
+        ESP_LOGI(TAG, "PTT_TRIGGER event=%s err=%s",
+                 nova_input_event_name(ev), esp_err_to_name(err));
     } else if (strcmp(cmd, "wifi") == 0) {
         char *ssid = next_arg(&saveptr);
         char *pass = next_arg(&saveptr);
@@ -241,9 +505,17 @@ static void handle_console_line(char *line) {
         }
         const char *target_pass = strcmp(pass, "-") == 0 ? "" : pass;
         nova_config_save_wifi(ssid, target_pass, url);
-        nova_config_load(&s_cfg);
-        nova_sm_transition(NOVA_STATE_CONNECTING, "wifi_provisioned");
-        nova_wifi_start(s_cfg.wifi_ssid, s_cfg.wifi_password);
+        if (!s_cfg_mutex || xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+            nova_config_load(&s_cfg);
+            if (s_cfg_mutex) xSemaphoreGive(s_cfg_mutex);
+        }
+        nova_runtime_config_t cfg;
+        cfg_snapshot(&cfg);
+        sync_state_and_display(NOVA_STATE_CONNECTING, "wifi_provisioned", false, false);
+        nova_wifi_start(cfg.wifi_ssid, cfg.wifi_password);
+        if (cfg.device_token[0] != '\0') {
+            (void)start_ws_client_if_provisioned();
+        }
     } else if (strcmp(cmd, "pair") == 0) {
         char *code = next_arg(&saveptr);
         if (!code) {
@@ -256,10 +528,19 @@ static void handle_console_line(char *line) {
         }
         char uid[40];
         build_hardware_uid(uid, sizeof(uid));
-        esp_err_t err = nova_protocol_provision(s_cfg.backend_base_url, uid, code, "0.1.0", &s_cfg);
+        nova_runtime_config_t cfg;
+        cfg_snapshot(&cfg);
+        esp_err_t err = nova_protocol_provision(cfg.backend_base_url, uid, code, "0.1.0", &cfg);
+        if (err == ESP_OK) {
+            if (!s_cfg_mutex || xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+                s_cfg = cfg;
+                if (s_cfg_mutex) xSemaphoreGive(s_cfg_mutex);
+            }
+            (void)start_ws_client_if_provisioned();
+        }
         ESP_LOGI(TAG, "PAIR_RESULT err=%s robotId=%s",
                  esp_err_to_name(err),
-                 s_cfg.robot_id[0] != '\0' ? s_cfg.robot_id : "(none)");
+                 cfg.robot_id[0] != '\0' ? cfg.robot_id : "(none)");
     } else if (strcmp(cmd, "talk") == 0) {
         char *a1 = next_arg(&saveptr);
         cmd_talk_turn(a1 ? clamp_record_ms(a1) : 4000);
@@ -269,8 +550,13 @@ static void handle_console_line(char *line) {
             ESP_LOGW(TAG, "Usage: factory_reset CONFIRM");
             return;
         }
+        (void)nova_ws_client_stop();
         nova_config_factory_reset();
-        nova_config_load(&s_cfg);
+        if (!s_cfg_mutex || xSemaphoreTake(s_cfg_mutex, pdMS_TO_TICKS(500)) == pdTRUE) {
+            nova_config_load(&s_cfg);
+            if (s_cfg_mutex) xSemaphoreGive(s_cfg_mutex);
+        }
+        sync_state_and_display(NOVA_STATE_OFFLINE, "factory_reset", false, false);
         ESP_LOGW(TAG, "FACTORY_RESET_DONE (reboot recommended)");
     } else {
         ESP_LOGW(TAG, "Unknown command '%s'. Type 'help'.", cmd);
@@ -311,8 +597,13 @@ static void nova_console_task(void *arg) {
 }
 
 void app_main(void) {
-    ESP_LOGI(TAG, "=== NOVA AIoT Robot Firmware v0.1.0 (Phase 4B/4C/4D) ===");
+    ESP_LOGI(TAG, "=== NOVA AIoT Robot Firmware v0.1.0 (Phase 4B/4C/4D/4E) ===");
+    s_cfg_mutex = xSemaphoreCreateMutex();
+    s_audio_mutex = xSemaphoreCreateMutex();
+
     nova_sm_init();
+    nova_emotion_init();
+    nova_camera_set_privacy_cb(on_camera_privacy_change, NULL);
     nova_diag_log_resources("boot");
 
     ESP_ERROR_CHECK(nova_config_init());
@@ -321,7 +612,7 @@ void app_main(void) {
     if (nova_display_init() == ESP_OK) {
         nova_display_set_brightness(s_cfg.brightness);
     }
-    nova_emotion_render_state(NOVA_STATE_BOOTING, false, false);
+    sync_state_and_display(NOVA_STATE_BOOTING, "boot_init", false, false);
 
     if (nova_mic_init() == ESP_OK) {
         ESP_LOGI(TAG, "INMP441 I2S RX initialized (WS=%d SCK=%d SD=%d)",
@@ -338,20 +629,29 @@ void app_main(void) {
         ESP_LOGE(TAG, "MAX98357A I2S TX init failed");
     }
 
-    nova_sm_transition(NOVA_STATE_CONNECTING, "starting_wifi");
-    if (nova_wifi_start(s_cfg.wifi_ssid, s_cfg.wifi_password) != ESP_OK) {
-        nova_sm_transition(NOVA_STATE_OFFLINE, "wifi_not_provisioned");
+    xTaskCreate(ptt_worker_task, "nova_ptt", 8192, NULL, 5, &s_ptt_task_handle);
+    if (nova_input_init(NOVA_PIN_PTT_BUTTON, true, on_input_event) != ESP_OK) {
+        ESP_LOGW(TAG, "nova_input_init failed; software PTT disabled");
     }
-    nova_emotion_render_state(nova_sm_get(), false, false);
+
+    sync_state_and_display(NOVA_STATE_CONNECTING, "starting_wifi", false, false);
+    if (nova_wifi_start(s_cfg.wifi_ssid, s_cfg.wifi_password) != ESP_OK) {
+        sync_state_and_display(NOVA_STATE_OFFLINE, "wifi_not_provisioned", false, false);
+    }
+
+    (void)start_ws_client_if_provisioned();
 
     xTaskCreate(nova_console_task, "nova_console", 8192, NULL, 5, NULL);
     nova_diag_log_resources("ready");
 
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(10000));
-        if (nova_wifi_is_connected() && nova_sm_get() == NOVA_STATE_CONNECTING) {
-            nova_sm_transition(NOVA_STATE_IDLE, "wifi_connected");
-            nova_emotion_render_state(NOVA_STATE_IDLE, false, false);
+        nova_robot_state_t cur_state = nova_sm_get();
+        bool wifi_up = nova_wifi_is_connected();
+        if (wifi_up && (cur_state == NOVA_STATE_CONNECTING || cur_state == NOVA_STATE_OFFLINE)) {
+            sync_state_and_display(NOVA_STATE_IDLE, "wifi_connected", false, false);
+        } else if (!wifi_up && cur_state == NOVA_STATE_IDLE) {
+            sync_state_and_display(NOVA_STATE_OFFLINE, "wifi_disconnected", false, false);
         }
         nova_diag_log_resources("heartbeat");
     }

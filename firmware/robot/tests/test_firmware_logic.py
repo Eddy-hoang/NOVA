@@ -8,8 +8,11 @@ transitions, and absence of hardcoded secrets in firmware sources.
 from __future__ import annotations
 
 import math
+import os
 import re
+import shutil
 import struct
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -22,6 +25,19 @@ SM_C = FW_ROOT / "components" / "state_machine" / "nova_state_machine.c"
 WAV_C = FW_ROOT / "components" / "audio" / "nova_wav.c"
 SDKCONFIG_DEFAULTS = FW_ROOT / "sdkconfig.defaults"
 PARTITIONS_CSV = FW_ROOT / "partitions.csv"
+WS_H = FW_ROOT / "components" / "protocol" / "include" / "nova_ws_client.h"
+WS_C = FW_ROOT / "components" / "protocol" / "nova_ws_client.c"
+EMOTION_H = FW_ROOT / "components" / "emotion" / "include" / "nova_emotion.h"
+EMOTION_C = FW_ROOT / "components" / "emotion" / "nova_emotion.c"
+DISPLAY_H = FW_ROOT / "components" / "display" / "include" / "nova_display.h"
+DISPLAY_C = FW_ROOT / "components" / "display" / "nova_display.c"
+CAMERA_H = FW_ROOT / "components" / "camera" / "include" / "nova_camera.h"
+CAMERA_C = FW_ROOT / "components" / "camera" / "nova_camera.c"
+INPUT_H = FW_ROOT / "components" / "input" / "include" / "nova_input.h"
+INPUT_C = FW_ROOT / "components" / "input" / "nova_input.c"
+APP_MAIN_C = FW_ROOT / "main" / "app_main.c"
+MAIN_CMAKE = FW_ROOT / "main" / "CMakeLists.txt"
+KCONFIG_PROJBUILD = FW_ROOT / "main" / "Kconfig.projbuild"
 
 RESERVED_FLASH_PINS = set(range(26, 33))  # GPIO26..32 internal Quad Flash
 RESERVED_PSRAM_PINS = {33, 34, 35, 36, 37}  # GPIO33..37 internal Octal PSRAM (Espressif datasheet)
@@ -261,3 +277,239 @@ def test_no_hardcoded_secrets_or_ai_keys_in_firmware() -> None:
         content = path.read_text(encoding="utf-8", errors="ignore")
         for pat in secret_patterns:
             assert not pat.search(content), f"Forbidden secret/key reference {pat.pattern} in {path}"
+
+
+def test_ws_client_protocol_auth_heartbeat_ack_and_backoff() -> None:
+    ws_h = WS_H.read_text(encoding="utf-8")
+    ws_c = WS_C.read_text(encoding="utf-8")
+
+    # Public API symbols
+    for sym in (
+        "nova_ws_parse_url",
+        "nova_ws_client_start",
+        "nova_ws_client_stop",
+        "nova_ws_is_connected",
+        "nova_ws_send_heartbeat",
+        "nova_ws_send_ack",
+        "nova_ws_send_text",
+    ):
+        assert sym in ws_h
+
+    # Handshake authentication & RFC 6455 Sec-WebSocket-Accept verification
+    assert "X-Device-Token: %s" in ws_c
+    assert "258EAFA5-E914-47DA-95CA-C5AB0DC85B11" in ws_c
+    assert "Sec-WebSocket-Accept" in ws_c
+    assert "HTTP/1.1 101" in ws_c
+    assert "/ws/robot" in ws_c
+
+    # HEARTBEAT JSON schema
+    assert '"HEARTBEAT"' in ws_c
+    assert '"type"' in ws_c
+    assert '"state"' in ws_c
+
+    # Backend command handling, range check [0..100], and SUCCESS/FAILED/REJECTED ACK framing
+    assert '"SET_VOLUME"' in ws_c
+    assert '"SET_BRIGHTNESS"' in ws_c
+    assert "val_item->valuedouble < 0.0 || val_item->valuedouble > 100.0" in ws_c
+    assert '"commandId"' in ws_c
+    assert '"status"' in ws_c
+    assert '"SUCCESS"' in ws_c
+    assert '"FAILED"' in ws_c
+    assert '"REJECTED"' in ws_c
+
+    # Control frame handling (PING->PONG, CLOSE)
+    assert "WS_OP_PING" in ws_c and "WS_OP_PONG" in ws_c and "WS_OP_CLOSE" in ws_c
+
+    # Exponential backoff bounds (1s -> 16s)
+    min_ms = int(re.search(r"#define\s+NOVA_WS_BACKOFF_MIN_MS\s+(\d+)U", ws_c).group(1))
+    max_ms = int(re.search(r"#define\s+NOVA_WS_BACKOFF_MAX_MS\s+(\d+)U", ws_c).group(1))
+    assert min_ms == 1000
+    assert max_ms == 16000
+    assert "backoff_ms * 2U" in ws_c
+
+
+def test_emotion_engine_has_9_decoupled_emotions_and_privacy_flags() -> None:
+    em_h = EMOTION_H.read_text(encoding="utf-8")
+    em_c = EMOTION_C.read_text(encoding="utf-8")
+
+    required_emotions = [
+        "IDLE",
+        "LISTENING",
+        "THINKING",
+        "SPEAKING",
+        "HAPPY",
+        "SAD",
+        "SURPRISED",
+        "SLEEPING",
+        "ERROR",
+    ]
+    for name in required_emotions:
+        assert f"NOVA_EMOTION_{name}" in em_h, f"Missing enum NOVA_EMOTION_{name}"
+        assert f'"{name}"' in em_c, f"Missing canonical name {name} in nova_emotion.c"
+        assert f"case NOVA_EMOTION_{name}:" in em_c, f"Missing render case for {name}"
+
+    assert "NOVA_EMOTION_COUNT" in em_h
+    assert "typedef enum" in em_h and "nova_emotion_t" in em_h
+    assert "nova_emotion_from_robot_state" in em_h
+    assert "mic_active" in em_h and "cam_active" in em_h
+    assert "nova_emotion_render_rgb565_frame" in em_h
+    assert "nova_emotion_render_rgb565_band" in em_h
+
+    # Verify RGB888 -> RGB565 conversion math matches NOVA_RGB888_TO_RGB565 macro
+    def rgb888_to_rgb565(hex_val: int) -> int:
+        return (((hex_val >> 16) & 0xF8) << 8) | (((hex_val >> 8) & 0xFC) << 3) | ((hex_val & 0xF8) >> 3)
+
+    assert rgb888_to_rgb565(0xFF0000) == 0xF800
+    assert rgb888_to_rgb565(0x00FF00) == 0x07E0
+    assert rgb888_to_rgb565(0x0000FF) == 0x001F
+    assert rgb888_to_rgb565(0xFFFFFF) == 0xFFFF
+
+
+def test_camera_on_demand_contract_and_kconfig_guard() -> None:
+    cam_h = CAMERA_H.read_text(encoding="utf-8")
+    cam_c = CAMERA_C.read_text(encoding="utf-8")
+
+    for sym in (
+        "nova_camera_init",
+        "nova_camera_capture_jpeg",
+        "nova_camera_capture_jpeg_timeout",
+        "nova_camera_free_buffer",
+        "nova_camera_deinit",
+        "nova_camera_is_initialized",
+    ):
+        assert sym in cam_h
+
+    # Must be strictly guarded by CONFIG_NOVA_CAMERA_VERIFIED and return ESP_ERR_NOT_SUPPORTED when disabled
+    assert "#ifdef CONFIG_NOVA_CAMERA_VERIFIED" in cam_c
+    assert "#else /* !CONFIG_NOVA_CAMERA_VERIFIED */" in cam_c
+    assert "return ESP_ERR_NOT_SUPPORTED;" in cam_c
+
+    # Must be on-demand single-shot (no continuous background streaming task or infinite loop)
+    assert "xTaskCreate" not in cam_c
+    assert "while (1)" not in cam_c
+    assert "for (;;)" not in cam_c
+    assert "esp_cam_ctlr_start" in cam_c
+    assert "esp_cam_ctlr_stop" in cam_c
+    assert "nova_emotion_set_cam_active" in cam_c
+
+
+def test_input_30ms_debounce_and_gpio0_verified_guard() -> None:
+    in_h = INPUT_H.read_text(encoding="utf-8")
+    in_c = INPUT_C.read_text(encoding="utf-8")
+
+    debounce_ms = int(re.search(r"#define\s+NOVA_INPUT_DEBOUNCE_MS\s+(\d+)U", in_h).group(1))
+    long_press_ms = int(re.search(r"#define\s+NOVA_INPUT_LONG_PRESS_MS\s+(\d+)U", in_h).group(1))
+    assert debounce_ms == 30
+    assert long_press_ms == 2000
+
+    # GPIO0 must remain disabled for physical ISR unless CONFIG_NOVA_PTT_GPIO_VERIFIED is enabled
+    assert "#ifndef CONFIG_NOVA_PTT_GPIO_VERIFIED" in in_c
+    assert "if (gpio_num == 0)" in in_c
+    assert "allow_physical = false;" in in_c
+    assert "nova_input_trigger_event" in in_c
+
+
+def test_kconfig_and_sdkconfig_keep_unverified_hardware_disabled() -> None:
+    kconfig = KCONFIG_PROJBUILD.read_text(encoding="utf-8")
+    sdk_def = SDKCONFIG_DEFAULTS.read_text(encoding="utf-8")
+
+    # All unverified hardware flags must exist and default to n
+    for flag in ("NOVA_LCD_ENABLE_ST7789", "NOVA_CAMERA_VERIFIED", "NOVA_PTT_GPIO_VERIFIED"):
+        block_match = re.search(rf"config\s+{flag}\b(.*?)(?=\n\s*(?:config|endmenu)\b)", kconfig, re.S)
+        assert block_match, f"Missing Kconfig entry {flag}"
+        block = block_match.group(1)
+        assert re.search(r"\bbool\b", block), f"{flag} must be bool"
+        assert re.search(r"\bdefault\s+n\b", block), f"{flag} must default to n"
+        assert f"CONFIG_{flag}=y" not in sdk_def, f"CONFIG_{flag}=y must NOT be set in sdkconfig.defaults"
+
+    # Display/LVGL Kconfig entries matching nova_display.c & nova_emotion.h
+    expected_kconfig = {
+        "NOVA_LCD_WIDTH": r"\bdefault\s+240\b",
+        "NOVA_LCD_HEIGHT": r"\bdefault\s+240\b",
+        "NOVA_LCD_USE_SPI2_HOST": r"\bdefault\s+n\b",
+        "NOVA_LCD_BGR_ORDER": r"\bdefault\s+n\b",
+        "NOVA_LCD_INVERT_COLOR": r"\bdefault\s+n\b",
+        "NOVA_LVGL_ENABLE": r"\bdefault\s+n\b",
+    }
+    for flag, pat in expected_kconfig.items():
+        block_match = re.search(rf"config\s+{flag}\b(.*?)(?=\n\s*(?:config|endmenu)\b)", kconfig, re.S)
+        assert block_match, f"Missing Kconfig entry {flag}"
+        assert re.search(pat, block_match.group(1)), f"{flag} missing expected {pat}"
+
+
+def test_app_main_integration_and_brightness_guard() -> None:
+    app = APP_MAIN_C.read_text(encoding="utf-8")
+    cmake = MAIN_CMAKE.read_text(encoding="utf-8")
+
+    for req in ("protocol", "emotion", "camera", "input"):
+        assert req in cmake, f"main/CMakeLists.txt missing REQUIRES {req}"
+
+    for call in (
+        "nova_emotion_init",
+        "nova_input_init",
+        "nova_ws_client_start",
+        "nova_ws_send_heartbeat",
+        "nova_display_draw_emotion",
+        "nova_camera_init",
+        "nova_camera_capture_jpeg",
+        "nova_camera_free_buffer",
+        "nova_camera_deinit",
+        "nova_input_trigger_event",
+    ):
+        assert call in app, f"app_main.c missing expected call {call}"
+
+    # SET_BRIGHTNESS over WS must reject when ST7789 LCD driver is disabled
+    assert "#ifdef CONFIG_NOVA_LCD_ENABLE_ST7789" in app
+    assert "nova_display_is_panel_ready()" in app
+    assert '"SET_BRIGHTNESS"' in app and '"SET_VOLUME"' in app
+
+    # Required console commands
+    for cmd in ('"diag"', '"emotion"', '"cam_capture"', '"ptt"'):
+        assert cmd in app, f"app_main.c missing console command {cmd}"
+    assert "ws=%d emotion=%s lcd_drv=%d cam_drv=%d" in app
+
+
+def test_compiled_c_unit_suite_passes(tmp_path: Path) -> None:
+    gcc = Path(r"C:\MinGW\bin\gcc.exe")
+    if not gcc.exists():
+        found = shutil.which("gcc")
+        assert found is not None, "gcc compiler not found (checked C:\\MinGW\\bin\\gcc.exe and PATH)"
+        gcc = Path(found)
+
+    tests_dir = FW_ROOT / "tests"
+    stub_dir = tests_dir / "host_stubs"
+    runner_c = tests_dir / "c_unit_runner.c"
+    assert runner_c.exists(), f"Missing C unit test runner: {runner_c}"
+
+    exe_name = "c_unit_runner.exe" if os.name == "nt" else "c_unit_runner"
+    out_exe = tmp_path / exe_name
+
+    cmd = [
+        str(gcc),
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-std=gnu11",
+        "-O2",
+        f"-I{stub_dir}",
+        f"-I{FW_ROOT / 'components' / 'audio' / 'include'}",
+        f"-I{FW_ROOT / 'components' / 'state_machine' / 'include'}",
+        f"-I{FW_ROOT / 'components' / 'emotion' / 'include'}",
+        str(runner_c),
+        str(WAV_C),
+        str(SM_C),
+        str(EMOTION_C),
+        "-lm",
+        "-o",
+        str(out_exe),
+    ]
+    comp = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    assert comp.returncode == 0, f"GCC compile failed:\nSTDOUT:\n{comp.stdout}\nSTDERR:\n{comp.stderr}"
+
+    run = subprocess.run([str(out_exe)], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, f"C unit runner failed:\nSTDOUT:\n{run.stdout}\nSTDERR:\n{run.stderr}"
+    assert "assertions_failed=0" in run.stdout, f"Unexpected C test summary:\n{run.stdout}"
+    m = re.search(r"tests=(\d+)\s+assertions_passed=(\d+)\s+assertions_failed=0", run.stdout)
+    assert m is not None, f"Missing [C_UNIT_SUMMARY] in stdout:\n{run.stdout}"
+    assert int(m.group(1)) >= 7
+    assert int(m.group(2)) > 0

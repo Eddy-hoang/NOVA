@@ -1,7 +1,7 @@
 # Project Progress Tracker — NOVA AIoT
 
 > **Cập nhật lần cuối:** 2026-12-11  
-> **Pha hiện tại:** **Phase 5 — DONE (Compile/Test/Build Verified)** *(`9/9` Java Testcontainers with CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)* | **Phase 4 — Partially Complete / In Progress** *(Awaiting Flash Authorization & Physical Acceptance)*
+> **Pha hiện tại:** **Phase 6 — IMPLEMENTED / BLOCKED** *(Flutter & Android SDK not installed on workstation — 35 files, 26 Dart files verified via static import check; `flutter test` & APK build pending SDK)* | **Phase 5 — DONE (Compile/Test/Build Verified)** *(`9/9` Java Testcontainers with CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)* | **Phase 4 — Partially Complete / In Progress** *(Awaiting Flash Authorization & Physical Acceptance)*
 
 ---
 
@@ -16,7 +16,7 @@
 | **Phase 3.1** | Real AI Provider Integration, Hardening & Eval | **Completed (Conditional Approval + M4.0 Closed)** | 100% | Real AI Voice Gate *(Approved)* |
 | **Phase 4** | ESP32 Robot Integration | **Partially Complete / In Progress (Awaiting Flash Authorization & Physical Acceptance)** | ~72% *(Software/Host)* / Gate 4A *(Physical)* | **Gate 4A *(Passed — 2026-12-01 build)*; Wave 1–4 Software & Non-Destructive Gate *(Passed — 2026-12-11)* — Chờ lệnh Flash build mới & nghiệm thu vật lý** |
 | **Phase 5** | Web Application (React + Vite + TS) | **DONE (Compile/Test/Build Verified)** | 100% | **Web Dashboard Gate *(Passed — 2026-12-11: `9/9` Java Testcontainers + CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)*** |
-| **Phase 6** | Mobile Application (Flutter + Riverpod) | Not Started | 0% | Mobile MVP Gate |
+| **Phase 6** | Mobile Application (Flutter + Riverpod) | **IMPLEMENTED / BLOCKED** *(Flutter & Android SDK not installed on workstation — 35 files, 26 Dart files verified via static import check; `flutter test` & APK build pending SDK)* | ~80% *(Source & Tests Implemented)* | **Mobile MVP Gate *(Blocked on Flutter & Android SDK for `flutter analyze` / `flutter test` / APK build)*** |
 | **Phase 7** | AIoT Smart Hub & Automation Rules | Not Started | 0% | Smart Hub Gate |
 | **Phase 8** | Learning, RAG, Vision, Memory & Voice Phase B | Not Started | 0% | Advanced AI Gate |
 | **Phase 9** | Digital Twin 3D, Enclosure & Product Finalization | Not Started | 0% | Final Defense Gate |
@@ -56,3 +56,7 @@
   - **NOVA Studio Web (`apps/web`):** Triển khai đầy đủ pure Vite SPA (React 18 + Vite 6 + TypeScript 5.7 + Tailwind CSS 3.4 + TanStack Query 5 + React Hook Form + Zod) tuân thủ Option B: Auth JWT + single-flight refresh, RFC 9457 `ProblemDetail`, `/ws/client` realtime sync, Landing/Login/Register/Dashboard/Robots/Chat (Text + Push-to-Talk 16 kHz WAV Voice Phase A + guardrail badges)/IoT (`PENDING_ACK` -> ACK)/Settings, và `NovaFace` 9 biểu cảm.
   - **Kiểm chứng Frontend:** `npm run typecheck` (`tsc --noEmit`: **`0` errors**), `npm test` (`vitest run`: **`12/12` Vitest** qua 3 file test, `0` failed, `0` warnings), `npm run build` (`vite build`: `1666` modules, bundle **`432.32 kB`** JS / `127.24 kB` gzip, `24.43 kB` CSS).
   - Chi tiết: [phase-5-completion-report.md](./phase-5-completion-report.md).
+- **2026-12-11 (Phase 6 — IMPLEMENTED / BLOCKED — NOVA Mobile Application):**
+  - **Mã nguồn & Cấu hình (`apps/mobile/`):** Triển khai đầy đủ `35` tệp (gồm `9` tệp dự án/Android với Kotlin Gradle + `AndroidManifest.xml`, `11` tệp Core layer với `pubspec.yaml` + Riverpod + Dio Bearer/401 coalesced refresh + RFC 9457 `ProblemDetailsException` + `FlutterSecureStorage` + `/ws/client` + GoRouter 6-tab shell + local notifications, `12` tệp shared widgets & 10 feature screens gồm `NovaFaceWidget` 9 biểu cảm + QR pairing + Chat/WAV 16kHz PTT + IoT commands với `X-Idempotency-Key` + Pomodoro/Reminders cục bộ, và `3` tệp test tự động).
+  - **Kiểm chứng & Ghi nhận Blocker:** Static Dart import & `pubspec.yaml` check **PASSED** (`26` `.dart` files, `0` missing local imports, `0` undeclared package imports); `validate_phase0.py` **PASSED** (`0` errors). Các bước `flutter pub get`, `flutter analyze`, `flutter test`, và `flutter build apk` giữ trạng thái **`BLOCKED`** vì **Flutter & Android SDK not installed on workstation** (`flutter`, `dart`, `adb` không có trong `PATH`).
+  - Chi tiết: [phase-6-completion-report.md](./phase-6-completion-report.md) và [apps/mobile/README.md](../../apps/mobile/README.md).

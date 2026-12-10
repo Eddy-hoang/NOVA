@@ -55,25 +55,41 @@ flowchart LR
 
 | Lĩnh vực | Công nghệ đề xuất | Ghi chú |
 | :--- | :--- | :--- |
-| **Embedded** | ESP32-S3-WROOM-1-N16R8-CAM, ESP-IDF, C/C++, FreeRTOS, LVGL | Chờ xác minh phần cứng thực tế ở Phase 1 |
-| **Business Backend** | Java 21 LTS (Eclipse Temurin), Spring Boot 4.1.x, Maven Wrapper | Quản lý version qua Spring Boot BOM |
-| **AI Engine** | Python (khuyến nghị 3.12 venv), FastAPI, AI Provider Adapters | Hỗ trợ Mock / Cloud / Local AI (CPU & GPU) |
-| **Web Frontend** | React + Vite + TypeScript + Tailwind CSS + shadcn/ui | Không dùng Next.js |
+| **Embedded** | ESP32-S3-WROOM-1-N16R8-CAM, ESP-IDF `v5.4.4`, C/C++, FreeRTOS, LVGL | Đã xác minh read-only trên `COM11` & biên dịch `nova_robot.bin` (chờ Safety Gate trước khi flash) |
+| **Business Backend** | Java 21 LTS, Spring Boot `4.1.x`, Maven Wrapper | Quản lý version qua Spring Boot BOM; **độc quyền nghiệp vụ & API** (tách biệt hoàn toàn với Web FE) |
+| **AI Engine** | Python (`3.12+` venv), FastAPI, AI Provider Adapters | Hỗ trợ Mock / Cloud (`gemini-3.5-flash-lite`) / Local (`faster-whisper`, `piper`) |
+| **Web Frontend** | React + Vite + TypeScript + Tailwind CSS + shadcn/ui | SPA tĩnh phục vụ qua Nginx cho IoT Dashboard realtime & 3D; **không dùng Next.js** (tránh dư thừa tầng Node BFF) |
 | **Mobile App** | Flutter + Dart + Riverpod | Dùng chung OpenAPI `/api/v1` với Web |
 | **Database** | PostgreSQL + `pgvector`, Flyway (`core`), Alembic (`ai`) | Phân tách role & schema tuyệt đối |
-| **IoT & Realtime** | Mosquitto (MQTT/TLS), WebSocket (WSS), BLE (Provisioning) | Audio chia 2 pha: Push-to-talk → Streaming |
+| **IoT & Realtime** | Mosquitto (MQTT/TLS), WebSocket (WSS), BLE (Provisioning) | Audio chia 2 pha: Push-to-talk (Phase A) → Streaming (Phase B) |
 | **3D & Digital Twin** | Blender, Three.js, WebGL, glTF/GLB | Triển khai ở Phase 9 |
 | **Infrastructure & CI** | Docker Compose, Nginx, GitHub Actions | Không dùng Kafka/Kubernetes ở MVP |
 | **Testing** | JUnit 5, Mockito, Testcontainers, Pytest, Vitest, Playwright | Simulator-first trước khi gắn phần cứng thật |
 
 ---
 
-## Danh mục Tài liệu Kỹ thuật (Phase 0)
+## Trạng thái Triển khai Hiện tại
 
-### 0. Trạng thái & Quy tắc
+| Pha | Nội dung chính | Trạng thái |
+| :--- | :--- | :--- |
+| **Phase 0 – 1** | Kiến trúc, Hợp đồng OpenAPI 3.1, Hạ tầng Docker (`pgvector`, `Mosquitto`), Khám phá Read-Only `ESP32-S3` (`COM11`) | Hoàn thành |
+| **Phase 2** | Business Backend Java Spring Boot (`core` schema, Auth/JWT, MQTT ACK, Audit) + Robot & IoT Simulators | Hoàn thành |
+| **Phase 3 & 3.1** | Python AI Engine (FastAPI), Hybrid Voice thật (`Gemini` + `Faster Whisper` + `Piper`), Tool Calling Guardrails & Eval tiếng Việt | Hoàn thành (Real Hybrid Verified) |
+| **Phase 4** | Firmware `ESP-IDF v5.4.4` (`firmware/robot/`), kiểm thử host `8/8`, sẵn sàng sao lưu 16MB Flash | **Build Verified — Dừng tại Firmware Safety Review Gate (chưa flash)** |
+| **Phase 5 – 9** | Web Dashboard, Mobile App, Smart Hub nâng cao, RAG/Vision/Memory, 3D Digital Twin | Chưa triển khai |
+
+---
+
+## Danh mục Tài liệu Kỹ thuật & Báo cáo
+
+### 0. Trạng thái, Quy tắc & Báo cáo Các Pha
 - [AGENTS.md](AGENTS.md) — Quy tắc bắt buộc cho AI Coding Agents
-- [Phase 0 Completion Report](docs/00-project-status/phase-0-completion-report.md) — Báo cáo hoàn thành & kết quả kiểm định Phase 0
 - [Project Progress Tracker](docs/00-project-status/project-progress.md) — Theo dõi tiến độ toàn vòng đời dự án
+- [Phase 0 Completion Report](docs/00-project-status/phase-0-completion-report.md) — Báo cáo hoàn thành & kiểm định Phase 0
+- [Phase 3 Completion Report](docs/00-project-status/phase-3-completion-report.md) — Báo cáo tích hợp Java ↔ Python AI Engine (Mock Mode)
+- [Phase 3.1 Completion Report](docs/00-project-status/phase-3.1-completion-report.md) — Báo cáo kích hoạt Real AI Providers & Voice E2E
+- [Phase 4 Progress & Pre-Flash Safety Gate](docs/00-project-status/phase-4-completion-report.md) — Báo cáo chuẩn bị Firmware ESP32-S3 & Gate an toàn trước khi flash
+- [ESP32-S3 Firmware README](firmware/robot/README.md) — Hướng dẫn build, monitor & backup an toàn firmware robot
 
 ### 1. Sản phẩm & Yêu cầu (`docs/01-product/`)
 - [PRD — Product Requirements Document](docs/01-product/PRD.md)
@@ -93,8 +109,8 @@ flowchart LR
 - [Database Design (PostgreSQL + pgvector)](docs/03-contracts/database-design.md)
 - [REST API Specification (RFC 9457)](docs/03-contracts/rest-api-spec.md)
 - [WebSocket, MQTT & Audio Protocol Specification](docs/03-contracts/websocket-mqtt-protocol.md)
-- [OpenAPI Public API v1 (Design-Only)](packages/api-contracts/public-api.v1.yaml)
-- [OpenAPI Internal AI API v1 (Design-Only)](packages/api-contracts/internal-ai-api.v1.yaml)
+- [OpenAPI Public API v1](packages/api-contracts/public-api.v1.yaml)
+- [OpenAPI Internal AI API v1](packages/api-contracts/internal-ai-api.v1.yaml)
 - [Protocol JSON Schemas](packages/protocol-specs/)
 
 ### 4. Quyết định Kiến trúc (`docs/04-adr/`)
@@ -117,4 +133,3 @@ flowchart LR
 - [05. ESP32-S3, FreeRTOS & Giao thức IoT](docs/06-guides-vi/05-embedded-esp32-va-iot-protocols.md)
 - [06. React, TypeScript, Flutter, PostgreSQL, Docker & 3D](docs/06-guides-vi/06-frontend-mobile-infra-va-3d.md)
 - [07. Academic Research & Benchmark Methodology](docs/07-research/academic-research-guide.md)
-"# NOVA" 

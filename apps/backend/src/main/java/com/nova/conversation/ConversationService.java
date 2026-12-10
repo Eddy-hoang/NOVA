@@ -32,6 +32,8 @@ import com.nova.iot.IotDeviceService.IotDevicePageResponse;
 import com.nova.robot.RobotService;
 import com.nova.security.CurrentUser;
 import com.nova.security.JwtService;
+import com.nova.user.User;
+import com.nova.user.UserRepository;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,6 +59,7 @@ public class ConversationService {
 
     private final ConversationRepository conversationRepository;
     private final ConversationMessageRepository messageRepository;
+    private final UserRepository userRepository;
     private final IotDeviceService iotDeviceService;
     private final RobotService robotService;
     private final AiEngineClient aiEngineClient;
@@ -73,6 +76,7 @@ public class ConversationService {
     public ConversationService(
             ConversationRepository conversationRepository,
             ConversationMessageRepository messageRepository,
+            UserRepository userRepository,
             IotDeviceService iotDeviceService,
             RobotService robotService,
             AiEngineClient aiEngineClient,
@@ -83,6 +87,7 @@ public class ConversationService {
             ObjectMapper objectMapper) {
         this.conversationRepository = conversationRepository;
         this.messageRepository = messageRepository;
+        this.userRepository = userRepository;
         this.iotDeviceService = iotDeviceService;
         this.robotService = robotService;
         this.aiEngineClient = aiEngineClient;
@@ -220,6 +225,46 @@ public class ConversationService {
     public VoiceTurnResponse processVoiceTurn(
             CurrentUser user, UUID conversationId, VoiceTurnRequest req) {
         return processVoiceTurn(user, conversationId, req, null);
+    }
+
+    /** Executes a physical robot voice turn authenticated by X-Device-Token within its tenant scope. */
+    public VoiceTurnResponse processRobotVoiceTurn(
+            UUID robotId, UUID tenantId, VoiceTurnRequest req, String idempotencyKey) {
+        User owner =
+                userRepository
+                        .findFirstByTenantIdOrderByCreatedAtAsc(tenantId)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                HttpStatus.FORBIDDEN,
+                                                "ROBOT_OWNER_NOT_FOUND",
+                                                "Robot Owner Not Found",
+                                                "forbidden",
+                                                "No owning user exists for this robot tenant."));
+        CurrentUser robotPrincipal =
+                new CurrentUser(
+                        owner.getId(),
+                        tenantId,
+                        "robot+" + robotId + "@nova.local",
+                        List.of("ROLE_USER"));
+        UUID robotConversationId =
+                transactionTemplate.execute(
+                        status ->
+                                conversationRepository
+                                        .findByTenantIdAndUserIdOrderByUpdatedAtDesc(
+                                                tenantId, owner.getId())
+                                        .stream()
+                                        .filter(c -> "NOVA Physical Robot".equals(c.getTitle()))
+                                        .findFirst()
+                                        .map(Conversation::getId)
+                                        .orElseGet(
+                                                () ->
+                                                        createConversation(
+                                                                        robotPrincipal,
+                                                                        new CreateConversationRequest(
+                                                                                "NOVA Physical Robot"))
+                                                                .id()));
+        return processVoiceTurn(robotPrincipal, robotConversationId, req, idempotencyKey);
     }
 
     public VoiceTurnResponse processVoiceTurn(

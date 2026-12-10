@@ -429,6 +429,69 @@ class ConversationAndAiToolIntegrationTest {
     }
 
     @Test
+    @Order(35)
+    void deviceAuthenticatedRobotVoiceTurn_enforcesTokenAndExecutesVoicePipeline() throws Exception {
+        UserSession owner = registerUser("robot-voice@nova.local");
+        String wavB64 =
+                Base64.getEncoder()
+                        .encodeToString("RIFF0000WAVEfmt data1234".getBytes(StandardCharsets.UTF_8));
+        String voiceBody =
+                "{\"audioBase64\":\""
+                        + wavB64
+                        + "\",\"format\":\"WAV\",\"sampleRateHz\":16000,\"channels\":1,\"languageHint\":\"vi\",\"mockTranscriptHint\":\"Xin chào NOVA\"}";
+
+        // 1. Missing/invalid X-Device-Token must return 401 RFC 9457 ProblemDetails
+        mockMvc.perform(
+                        post("/api/v1/robots/voice-turn")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(voiceBody))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("ROBOT_UNAUTHORIZED"));
+
+        mockMvc.perform(
+                        post("/api/v1/robots/voice-turn")
+                                .header("X-Device-Token", "invalid-device-token")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(voiceBody))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("ROBOT_UNAUTHORIZED"));
+
+        // 2. Pair & provision physical robot -> receive X-Device-Token
+        MvcResult pairRes =
+                mockMvc.perform(
+                                post("/api/v1/robots/pairing-tokens")
+                                        .header("Authorization", "Bearer " + owner.token()))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String pairingCode =
+                objectMapper.readTree(pairRes.getResponse().getContentAsString()).get("pairingCode").asText();
+
+        MvcResult provRes =
+                mockMvc.perform(
+                                post("/api/v1/robots/provision")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"hardwareUid\":\"nova-esp32s3-test01\",\"pairingCode\":\""
+                                                        + pairingCode
+                                                        + "\",\"firmwareVersion\":\"0.1.0\",\"name\":\"Test Robot\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String deviceToken =
+                objectMapper.readTree(provRes.getResponse().getContentAsString()).get("deviceToken").asText();
+
+        // 3. Valid X-Device-Token succeeds end-to-end without storing user password/JWT on ESP32
+        mockMvc.perform(
+                        post("/api/v1/robots/voice-turn")
+                                .header("X-Device-Token", deviceToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(voiceBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.transcript").value("Xin chào NOVA"))
+                .andExpect(jsonPath("$.assistantReply").isNotEmpty())
+                .andExpect(jsonPath("$.audioBase64").isNotEmpty());
+    }
+
+    @Test
     @Order(99)
     void whenAiEngineOffline_chatReturns503WhileIotDevicesRemainAvailable() throws Exception {
         UserSession owner = registerUser("offline-check@nova.local");

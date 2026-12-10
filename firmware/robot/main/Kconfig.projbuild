@@ -1,0 +1,27 @@
+menu "NOVA AIoT Robot Configuration"
+
+    config NOVA_DEFAULT_BACKEND_URL
+        string "Default LAN Backend Base URL"
+        default "http://192.168.1.100:8080/api/v1"
+        help
+            LAN-reachable Java Spring Boot Backend base URL (never localhost on ESP32).
+
+    config NOVA_PTT_BUTTON_GPIO
+        int "Push-to-Talk Button GPIO"
+        default 0
+        help
+            Default GPIO0 (BOOT button, safe post-boot) until dedicated physical PTT pin is verified.
+
+    config NOVA_LCD_ENABLE_ST7789
+        bool "Enable ST7789 SPI LCD Driver (enable only after verifying LCD controller)"
+        default n
+        help
+            Keep disabled until physical LCD controller (ST7789 vs ST7735 vs ILI9341) is confirmed.
+
+    config NOVA_CAMERA_VERIFIED
+        bool "Enable OV3660 Camera Driver (enable only after verifying camera pinout)"
+        default n
+        help
+            Keep disabled until physical DVP camera pinout is verified on this board.
+
+endmenu

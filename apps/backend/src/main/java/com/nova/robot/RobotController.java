@@ -1,7 +1,12 @@
 package com.nova.robot;
 
+import com.nova.common.ApiException;
+import com.nova.conversation.ConversationDtos.VoiceTurnRequest;
+import com.nova.conversation.ConversationDtos.VoiceTurnResponse;
+import com.nova.conversation.ConversationService;
 import com.nova.robot.RobotService.DeviceEventDto;
 import com.nova.robot.RobotService.PairingTokenResponse;
+import com.nova.robot.RobotService.RobotAuthContext;
 import com.nova.robot.RobotService.RobotDto;
 import com.nova.robot.RobotService.RobotProvisionResponse;
 import com.nova.security.CurrentUser;
@@ -19,19 +24,22 @@ import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Robot management & pairing endpoints matching public-api.v1.yaml /api/v1/robots/*. */
+/** Robot management, pairing, and device-authenticated voice endpoints (/api/v1/robots/*). */
 @RestController
 @RequestMapping("/api/v1/robots")
 public class RobotController {
 
     private final RobotService robotService;
+    private final ConversationService conversationService;
 
-    public RobotController(RobotService robotService) {
+    public RobotController(RobotService robotService, ConversationService conversationService) {
         this.robotService = robotService;
+        this.conversationService = conversationService;
     }
 
     @GetMapping
@@ -57,6 +65,26 @@ public class RobotController {
     public RobotProvisionResponse provision(@Valid @RequestBody ProvisionRequest req) {
         return robotService.provisionRobot(
                 req.hardwareUid(), req.pairingCode(), req.firmwareVersion(), req.name());
+    }
+
+    @PostMapping("/voice-turn")
+    public VoiceTurnResponse robotVoiceTurn(
+            @RequestHeader(value = "X-Device-Token", required = false) String deviceToken,
+            @RequestHeader(value = "X-Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody VoiceTurnRequest req) {
+        RobotAuthContext authCtx =
+                robotService
+                        .authenticateDeviceToken(deviceToken)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                HttpStatus.UNAUTHORIZED,
+                                                "ROBOT_UNAUTHORIZED",
+                                                "Unauthorized Robot",
+                                                "unauthorized",
+                                                "Valid X-Device-Token header is required."));
+        return conversationService.processRobotVoiceTurn(
+                authCtx.robotId(), authCtx.tenantId(), req, idempotencyKey);
     }
 
     @PatchMapping("/{robotId}/settings")

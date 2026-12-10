@@ -200,6 +200,41 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
 
+  /robots/voice-turn:
+    post:
+      tags: [Robots]
+      operationId: robotVoiceTurn
+      summary: Execute a Phase A push-to-talk voice turn authenticated by X-Device-Token
+      security: []
+      parameters:
+        - name: X-Device-Token
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VoiceTurnRequest'
+      responses:
+        '200':
+          description: Physical robot voice turn completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VoiceTurnResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
   /devices:
     get:
       tags: [Devices]

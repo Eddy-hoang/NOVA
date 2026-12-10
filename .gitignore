@@ -58,6 +58,13 @@ apps/web/dist/
 apps/web/.vite/
 *.local
 npm-debug.log*
+
+# === ESP-IDF Firmware & Sensitive Backups ===
+firmware/robot/build/
+firmware/robot/sdkconfig
+firmware/robot/sdkconfig.old
+firmware/robot/managed_components/
+backups/
 yarn-debug.log*
 pnpm-debug.log*
 

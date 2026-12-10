@@ -111,8 +111,10 @@ async def _plan_with_retry(orchestrator: TurnOrchestrator, req: OrchestratorTurn
     raise last_exc
 
 
-async def evaluate(provider: str, delay_ms: int = 0) -> dict[str, Any]:
-    dataset_path = Path(__file__).resolve().parent / "vietnamese_tool_eval_50.json"
+async def evaluate(provider: str, delay_ms: int = 0, dataset_file: str = "vietnamese_tool_eval_50.json") -> dict[str, Any]:
+    dataset_path = Path(dataset_file)
+    if not dataset_path.is_absolute():
+        dataset_path = Path(__file__).resolve().parent / dataset_file
     cases: list[dict[str, Any]] = json.loads(dataset_path.read_text(encoding="utf-8"))
 
     settings = Settings(llm_provider=provider)
@@ -302,11 +304,12 @@ async def evaluate(provider: str, delay_ms: int = 0) -> dict[str, Any]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run NOVA 55-case Vietnamese tool calling eval")
+    parser = argparse.ArgumentParser(description="Run NOVA Vietnamese tool calling eval")
     parser.add_argument("--provider", default="mock", choices=["mock", "gemini", "openai"])
     parser.add_argument("--delay-ms", type=int, default=0, help="Delay between API requests (ms)")
+    parser.add_argument("--dataset", default="vietnamese_tool_eval_50.json", help="Eval dataset JSON filename or path")
     args = parser.parse_args()
-    summary = asyncio.run(evaluate(args.provider, args.delay_ms))
+    summary = asyncio.run(evaluate(args.provider, args.delay_ms, args.dataset))
     print(json.dumps(summary, indent=2, ensure_ascii=False))
 
 

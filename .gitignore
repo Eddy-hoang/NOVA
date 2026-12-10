@@ -54,6 +54,7 @@ apps/ai-engine/.models/
 
 # === Node / React / Vite ===
 node_modules/
+apps/web/node_modules/
 apps/web/dist/
 apps/web/.vite/
 *.local

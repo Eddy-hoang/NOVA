@@ -2,8 +2,10 @@ package com.nova.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -55,6 +57,20 @@ class AuthIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
+
+    @Test
+    void corsPreflightPermitsViteDevOrigin() throws Exception {
+        mockMvc.perform(
+                        options("/api/v1/health")
+                                .header("Origin", "http://localhost:5173")
+                                .header("Access-Control-Request-Method", "GET")
+                                .header(
+                                        "Access-Control-Request-Headers",
+                                        "Authorization, Content-Type, X-Idempotency-Key"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:5173"))
+                .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
+    }
 
     @Test
     void registerLoginRefreshRotationReuseDetectionAndMeFlow() throws Exception {

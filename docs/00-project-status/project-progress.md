@@ -1,7 +1,7 @@
 # Project Progress Tracker — NOVA AIoT
 
 > **Cập nhật lần cuối:** 2026-12-11  
-> **Pha hiện tại:** **Phase 4 — Physical ESP32-S3 Robot Integration** *(Partially Complete / In Progress — Awaiting Flash Authorization & Physical Acceptance)*
+> **Pha hiện tại:** **Phase 5 — DONE (Compile/Test/Build Verified)** *(`9/9` Java Testcontainers with CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)* | **Phase 4 — Partially Complete / In Progress** *(Awaiting Flash Authorization & Physical Acceptance)*
 
 ---
 
@@ -15,7 +15,7 @@
 | **Phase 3** | Python AI Engine & Voice MVP (Phase A) | **Completed (Mock Integration Verified)** | 100% | Voice MVP Simulator Gate *(Approved)* |
 | **Phase 3.1** | Real AI Provider Integration, Hardening & Eval | **Completed (Conditional Approval + M4.0 Closed)** | 100% | Real AI Voice Gate *(Approved)* |
 | **Phase 4** | ESP32 Robot Integration | **Partially Complete / In Progress (Awaiting Flash Authorization & Physical Acceptance)** | ~72% *(Software/Host)* / Gate 4A *(Physical)* | **Gate 4A *(Passed — 2026-12-01 build)*; Wave 1–4 Software & Non-Destructive Gate *(Passed — 2026-12-11)* — Chờ lệnh Flash build mới & nghiệm thu vật lý** |
-| **Phase 5** | Web Application (React + Vite + TS) | Not Started | 0% | Web Dashboard Gate |
+| **Phase 5** | Web Application (React + Vite + TS) | **DONE (Compile/Test/Build Verified)** | 100% | **Web Dashboard Gate *(Passed — 2026-12-11: `9/9` Java Testcontainers + CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)*** |
 | **Phase 6** | Mobile Application (Flutter + Riverpod) | Not Started | 0% | Mobile MVP Gate |
 | **Phase 7** | AIoT Smart Hub & Automation Rules | Not Started | 0% | Smart Hub Gate |
 | **Phase 8** | Learning, RAG, Vision, Memory & Voice Phase B | Not Started | 0% | Advanced AI Gate |
@@ -51,3 +51,8 @@
   - Triển khai & kiểm chứng biên dịch/host cho các module mới: WebSocket RFC 6455 client (`firmware/robot/components/protocol/`) + test `robotWebSocketAuthHeartbeatAndCommandAckFlow` (`RobotAndSecurityIntegrationTest` `2/2` pass), Engine 9 biểu cảm + RGB565 renderer (`emotion/`), driver ST7789 có cờ bảo vệ (`display/`, `CONFIG_NOVA_LCD_ENABLE_ST7789=n`), driver camera OV3660 single-shot có cờ bảo vệ (`camera/`, `CONFIG_NOVA_CAMERA_VERIFIED=n`), nút PTT chống dội 30ms & bảo vệ `GPIO0` (`input/`, `CONFIG_NOVA_PTT_GPIO_VERIFIED=n`), và tích hợp đầy đủ trong `app_main.c` + `Kconfig.projbuild`.
   - Chạy toàn bộ cổng kiểm tra không phá hủy `scripts/validate-phase4.ps1`: **Exit 0** (`validate_phase0.py` `0` lỗi, OpenAPI 3.1 `OK`, Simulators `9/9`, Java Testcontainers `8/8`, AI Engine `13 passed / 3 skipped`, ESP-IDF v5.4.4 build `nova_robot.bin = 987,712 bytes` / `76%` trống `ota_0`, Firmware host tests `14/14`, Git secret hygiene sạch).
   - **Trạng thái phần cứng:** Bản build mới (`987,712 bytes`) **CHƯA ĐƯỢC FLASH** lên `COM11`. Dừng chờ lệnh cấp phép Flash & nghiệm thu vật lý (`wifi` -> `pair` -> `talk`/`loopback` -> WS -> LCD/Camera/PTT). Chi tiết: [phase-4-completion-report.md](./phase-4-completion-report.md) và [phase-4-master-plan.md](./phase-4-master-plan.md).
+- **2026-12-11 (Phase 5 — DONE, Compile/Test/Build Verified — NOVA Studio Web):**
+  - **Backend CORS & Hygiene:** Cập nhật [SecurityConfig.java](../../apps/backend/src/main/java/com/nova/security/SecurityConfig.java) (bean `CorsConfigurationSource` cho `http://localhost:5173`, `http://127.0.0.1:5173`, `http://localhost:4173`, `http://127.0.0.1:4173`, `allowCredentials=false`, header `Authorization, Content-Type, X-Idempotency-Key, X-Device-Token, X-Request-Id`), bổ sung test `corsPreflightPermitsViteDevOrigin()` tại [AuthIntegrationTest.java](../../apps/backend/src/test/java/com/nova/auth/AuthIntegrationTest.java), và cập nhật [.gitignore](../../.gitignore). Kết quả `.\mvnw.cmd test` với Testcontainers: **`9/9` PASSED** (`0` failures, `0` errors).
+  - **NOVA Studio Web (`apps/web`):** Triển khai đầy đủ pure Vite SPA (React 18 + Vite 6 + TypeScript 5.7 + Tailwind CSS 3.4 + TanStack Query 5 + React Hook Form + Zod) tuân thủ Option B: Auth JWT + single-flight refresh, RFC 9457 `ProblemDetail`, `/ws/client` realtime sync, Landing/Login/Register/Dashboard/Robots/Chat (Text + Push-to-Talk 16 kHz WAV Voice Phase A + guardrail badges)/IoT (`PENDING_ACK` -> ACK)/Settings, và `NovaFace` 9 biểu cảm.
+  - **Kiểm chứng Frontend:** `npm run typecheck` (`tsc --noEmit`: **`0` errors**), `npm test` (`vitest run`: **`12/12` Vitest** qua 3 file test, `0` failed, `0` warnings), `npm run build` (`vite build`: `1666` modules, bundle **`432.32 kB`** JS / `127.24 kB` gzip, `24.43 kB` CSS).
+  - Chi tiết: [phase-5-completion-report.md](./phase-5-completion-report.md).

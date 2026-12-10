@@ -1,0 +1,78 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AppLayout } from "@/components/AppLayout";
+import { ToastProvider } from "@/components/ui/Toaster";
+import { AuthProvider, RequireAuth } from "@/lib/auth";
+import { ThemeProvider } from "@/lib/theme";
+import { RealtimeProvider } from "@/lib/ws";
+import { ChatPage } from "@/pages/ChatPage";
+import { DashboardPage } from "@/pages/DashboardPage";
+import { IotPage } from "@/pages/IotPage";
+import { LandingPage } from "@/pages/LandingPage";
+import { LoginPage } from "@/pages/LoginPage";
+import { RegisterPage } from "@/pages/RegisterPage";
+import { RobotsPage } from "@/pages/RobotsPage";
+import { SettingsPage } from "@/pages/SettingsPage";
+
+export function createAppQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: 1,
+        refetchOnWindowFocus: false,
+      },
+    },
+  });
+}
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route
+        path="/app"
+        element={
+          <RequireAuth>
+            <RealtimeProvider>
+              <AppLayout />
+            </RealtimeProvider>
+          </RequireAuth>
+        }
+      >
+        <Route index element={<DashboardPage />} />
+        <Route path="robots" element={<RobotsPage />} />
+        <Route path="chat" element={<ChatPage />} />
+        <Route path="iot" element={<IotPage />} />
+        <Route path="settings" element={<SettingsPage />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+const defaultQueryClient = createAppQueryClient();
+
+export function App() {
+  return (
+    <ThemeProvider>
+      <QueryClientProvider client={defaultQueryClient}>
+        <ToastProvider>
+          <AuthProvider>
+            <BrowserRouter
+              future={{
+                v7_startTransition: true,
+                v7_relativeSplatPath: true,
+              }}
+            >
+              <AppRoutes />
+            </BrowserRouter>
+          </AuthProvider>
+        </ToastProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
+  );
+}
+
+export default App;

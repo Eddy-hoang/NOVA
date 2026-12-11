@@ -78,6 +78,7 @@ public class AuditLog {
     public UUID getId() { return id; }
     public UUID getTenantId() { return tenantId; }
     public String getAction() { return action; }
+    public String getResourceType() { return resourceType; }
     public String getOutcome() { return outcome; }
     public Instant getCreatedAt() { return createdAt; }
 }

@@ -1,6 +1,8 @@
 package com.nova.conversation;
 
 import com.nova.audit.AuditService;
+import com.nova.automation.SmartHubDtos.SceneExecutionResponse;
+import com.nova.automation.SmartHubService;
 import com.nova.common.ApiException;
 import com.nova.integration.ai.AiEngineDtos.ExecutedToolResultItem;
 import com.nova.integration.ai.AiEngineDtos.ProposedToolCall;
@@ -9,13 +11,19 @@ import com.nova.iot.IotDeviceService;
 import com.nova.iot.IotDeviceService.DeviceCommandResponse;
 import com.nova.iot.IotDeviceService.IotDeviceDto;
 import com.nova.iot.IotDeviceService.IotDevicePageResponse;
+import com.nova.learning.LearningCoreService;
+import com.nova.learning.LearningDtos.PomodoroSessionDto;
+import com.nova.learning.LearningDtos.ReminderDto;
 import com.nova.robot.RobotService;
 import com.nova.robot.RobotService.RobotDto;
 import com.nova.security.CurrentUser;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,7 +48,11 @@ public class AiToolExecutionGateway {
                     "iot.set_power",
                     "robot.get_status",
                     "robot.set_volume",
-                    "robot.set_brightness");
+                    "robot.set_brightness",
+                    "scene.execute",
+                    "reminder.create",
+                    "learning.start_pomodoro",
+                    "learning.stop_pomodoro");
 
     private static final int RATE_LIMIT_WINDOW_SECONDS = 60;
     private static final int RATE_LIMIT_MAX_CALLS_PER_USER = 60;
@@ -49,6 +61,8 @@ public class AiToolExecutionGateway {
 
     private final IotDeviceService iotDeviceService;
     private final RobotService robotService;
+    private final SmartHubService smartHubService;
+    private final LearningCoreService learningCoreService;
     private final AuditService auditService;
     private final AiEngineProperties props;
     private final ConcurrentHashMap<UUID, Deque<Instant>> rateLimitWindows =
@@ -57,10 +71,14 @@ public class AiToolExecutionGateway {
     public AiToolExecutionGateway(
             IotDeviceService iotDeviceService,
             RobotService robotService,
+            SmartHubService smartHubService,
+            LearningCoreService learningCoreService,
             AuditService auditService,
             AiEngineProperties props) {
         this.iotDeviceService = iotDeviceService;
         this.robotService = robotService;
+        this.smartHubService = smartHubService;
+        this.learningCoreService = learningCoreService;
         this.auditService = auditService;
         this.props = props;
     }
@@ -137,7 +155,7 @@ public class AiToolExecutionGateway {
 
         Map<String, Object> safeArgs = arguments != null ? arguments : Map.of();
         UUID resourceId = null;
-        String resourceType = toolName.startsWith("robot.") ? "ROBOT" : "IOT_DEVICE";
+        String resourceType = resolveResourceType(toolName);
 
         try {
             ExecutedToolResultItem result =
@@ -170,6 +188,49 @@ public class AiToolExecutionGateway {
                             resourceId = robotId;
                             int brightness = requireIntInRange(safeArgs, "brightness", 0, 100);
                             yield executeSetRobotBrightness(user, callId, robotId, brightness);
+                        }
+                        case "scene.execute" -> {
+                            UUID sceneId = requireUuid(safeArgs, "sceneId");
+                            resourceId = sceneId;
+                            yield executeScene(user, callId, sceneId);
+                        }
+                        case "reminder.create" -> {
+                            String title = requireString(safeArgs, "title", 200);
+                            Instant dueAt = requireInstant(safeArgs, "dueAt");
+                            String timezone = optionalString(safeArgs, "timezone", 64);
+                            String recurrenceRule = optionalString(safeArgs, "recurrenceRule", 120);
+                            ExecutedToolResultItem res =
+                                    executeCreateReminder(
+                                            user, callId, title, dueAt, timezone, recurrenceRule);
+                            if (res.data() != null && res.data().get("reminderId") != null) {
+                                resourceId = UUID.fromString(res.data().get("reminderId").toString());
+                            }
+                            yield res;
+                        }
+                        case "learning.start_pomodoro" -> {
+                            int focusMinutes = requireIntInRange(safeArgs, "focusMinutes", 1, 180);
+                            int breakMinutes =
+                                    optionalIntInRange(safeArgs, "breakMinutes", 5, 1, 60);
+                            String topic = optionalString(safeArgs, "topic", 160);
+                            ExecutedToolResultItem res =
+                                    executeStartPomodoro(
+                                            user, callId, topic, focusMinutes, breakMinutes);
+                            if (res.data() != null && res.data().get("sessionId") != null) {
+                                resourceId = UUID.fromString(res.data().get("sessionId").toString());
+                            }
+                            yield res;
+                        }
+                        case "learning.stop_pomodoro" -> {
+                            UUID sessionId = optionalUuid(safeArgs, "sessionId");
+                            boolean completed = optionalBoolean(safeArgs, "completed", true);
+                            ExecutedToolResultItem res =
+                                    executeStopPomodoro(user, callId, sessionId, completed);
+                            if (res.data() != null && res.data().get("sessionId") != null) {
+                                resourceId = UUID.fromString(res.data().get("sessionId").toString());
+                            } else {
+                                resourceId = sessionId;
+                            }
+                            yield res;
                         }
                         default -> new ExecutedToolResultItem(
                                 callId, toolName, "DENIED", "Unsupported tool.", null);
@@ -311,6 +372,99 @@ public class AiToolExecutionGateway {
                 Map.of("robotId", updated.id().toString(), "brightness", updated.brightness()));
     }
 
+    private ExecutedToolResultItem executeScene(CurrentUser user, String callId, UUID sceneId) {
+        SceneExecutionResponse res =
+                smartHubService.executeScene(user.tenantId(), user.userId(), sceneId, null);
+        String outcome = "FAILED".equals(res.status()) ? "FAILED" : "ACKNOWLEDGED";
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("sceneId", res.sceneId().toString());
+        data.put("sceneName", res.sceneName());
+        data.put("sceneStatus", res.status());
+        data.put("succeededCount", res.succeededCount());
+        data.put("failedCount", res.failedCount());
+        return new ExecutedToolResultItem(callId, "scene.execute", outcome, res.summary(), data);
+    }
+
+    private ExecutedToolResultItem executeCreateReminder(
+            CurrentUser user,
+            String callId,
+            String title,
+            Instant dueAt,
+            String timezone,
+            String recurrenceRule) {
+        ReminderDto created =
+                learningCoreService.createReminder(
+                        user.tenantId(), user.userId(), title, dueAt, timezone, recurrenceRule);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("reminderId", created.id().toString());
+        data.put("title", created.title());
+        data.put("dueAt", created.dueAt().toString());
+        data.put("timezone", created.timezone());
+        data.put("status", created.status());
+        return new ExecutedToolResultItem(
+                callId, "reminder.create", "ACKNOWLEDGED", "Created reminder.", data);
+    }
+
+    private ExecutedToolResultItem executeStartPomodoro(
+            CurrentUser user,
+            String callId,
+            String topic,
+            int focusMinutes,
+            int breakMinutes) {
+        PomodoroSessionDto session =
+                learningCoreService.startPomodoro(
+                        user.tenantId(), user.userId(), topic, focusMinutes, breakMinutes);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("sessionId", session.id().toString());
+        data.put("topic", session.topic());
+        data.put("focusMinutes", session.focusMinutes());
+        data.put("breakMinutes", session.breakMinutes());
+        data.put("status", session.status());
+        return new ExecutedToolResultItem(
+                callId,
+                "learning.start_pomodoro",
+                "ACKNOWLEDGED",
+                "Started Pomodoro focus session.",
+                data);
+    }
+
+    private ExecutedToolResultItem executeStopPomodoro(
+            CurrentUser user, String callId, UUID sessionId, boolean completed) {
+        PomodoroSessionDto stopped =
+                sessionId != null
+                        ? learningCoreService.stopPomodoro(
+                                user.tenantId(), user.userId(), sessionId, completed)
+                        : learningCoreService.stopLatestActivePomodoro(
+                                user.tenantId(), user.userId(), completed);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("sessionId", stopped.id().toString());
+        data.put("topic", stopped.topic());
+        data.put("status", stopped.status());
+        data.put("completedFocusSeconds", stopped.completedFocusSeconds());
+        return new ExecutedToolResultItem(
+                callId,
+                "learning.stop_pomodoro",
+                "ACKNOWLEDGED",
+                "Stopped Pomodoro session (" + stopped.status() + ").",
+                data);
+    }
+
+    private static String resolveResourceType(String toolName) {
+        if (toolName.startsWith("robot.")) {
+            return "ROBOT";
+        }
+        if (toolName.startsWith("scene.")) {
+            return "SCENE";
+        }
+        if (toolName.startsWith("reminder.")) {
+            return "REMINDER";
+        }
+        if (toolName.startsWith("learning.")) {
+            return "POMODORO_SESSION";
+        }
+        return "IOT_DEVICE";
+    }
+
     private void auditToolOutcome(
             CurrentUser user,
             String resourceType,
@@ -414,5 +568,71 @@ public class AiToolExecutionGateway {
                     "Argument " + key + " out of range [" + min + ", " + max + "]");
         }
         return parsed;
+    }
+
+    private static int optionalIntInRange(
+            Map<String, Object> args, String key, int defaultValue, int min, int max) {
+        Object val = args.get(key);
+        if (val == null) {
+            return defaultValue;
+        }
+        return requireIntInRange(args, key, min, max);
+    }
+
+    private static UUID optionalUuid(Map<String, Object> args, String key) {
+        Object val = args.get(key);
+        if (val == null || val.toString().isBlank()) {
+            return null;
+        }
+        return requireUuid(args, key);
+    }
+
+    private static boolean optionalBoolean(
+            Map<String, Object> args, String key, boolean defaultValue) {
+        Object val = args.get(key);
+        if (val == null) {
+            return defaultValue;
+        }
+        return requireBoolean(args, key);
+    }
+
+    private static String requireString(Map<String, Object> args, String key, int maxLen) {
+        Object val = args.get(key);
+        if (val == null || val.toString().isBlank()) {
+            throw new IllegalArgumentException("Missing or blank string argument: " + key);
+        }
+        String str = val.toString().trim();
+        if (str.length() > maxLen) {
+            throw new IllegalArgumentException(
+                    "Argument " + key + " exceeds maximum length " + maxLen);
+        }
+        return str;
+    }
+
+    private static String optionalString(Map<String, Object> args, String key, int maxLen) {
+        Object val = args.get(key);
+        if (val == null || val.toString().isBlank()) {
+            return null;
+        }
+        String str = val.toString().trim();
+        if (str.length() > maxLen) {
+            throw new IllegalArgumentException(
+                    "Argument " + key + " exceeds maximum length " + maxLen);
+        }
+        return str;
+    }
+
+    private static Instant requireInstant(Map<String, Object> args, String key) {
+        String raw = requireString(args, key, 64);
+        try {
+            return Instant.parse(raw);
+        } catch (DateTimeParseException ex) {
+            try {
+                return OffsetDateTime.parse(raw).toInstant();
+            } catch (DateTimeParseException ex2) {
+                throw new IllegalArgumentException(
+                        "Invalid ISO-8601 timestamp for argument: " + key);
+            }
+        }
     }
 }

@@ -1,7 +1,7 @@
 # Project Progress Tracker — NOVA AIoT
 
 > **Cập nhật lần cuối:** 2026-12-11  
-> **Pha hiện tại:** **Phase 6 — IMPLEMENTED / BLOCKED** *(Flutter & Android SDK not installed on workstation — 35 files, 26 Dart files verified via static import check; `flutter test` & APK build pending SDK)* | **Phase 5 — DONE (Compile/Test/Build Verified)** *(`9/9` Java Testcontainers with CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)* | **Phase 4 — Partially Complete / In Progress** *(Awaiting Flash Authorization & Physical Acceptance)*
+> **Pha hiện tại:** **Phase 7 — DONE (Backend + Web Integration Verified)** *(Java Testcontainers `11/11`, AI Engine `15 passed / 3 skipped`, OpenAPI 3.1 `OK`, firmware-node pytest `7/7`, Vitest `23/23`, `0` tsc errors, Vite bundle `470.16 kB`)* | **Phase 6 — IMPLEMENTED / BLOCKED** *(Flutter & Android SDK not installed on workstation — 35 files, 26 Dart files verified via static import check; `flutter test` & APK build pending SDK)* | **Phase 5 — DONE (Compile/Test/Build Verified)** *(`9/9` Java Testcontainers with CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)* | **Phase 4 — Partially Complete / In Progress** *(Awaiting Flash Authorization & Physical Acceptance)*
 
 ---
 
@@ -17,7 +17,7 @@
 | **Phase 4** | ESP32 Robot Integration | **Partially Complete / In Progress (Awaiting Flash Authorization & Physical Acceptance)** | ~72% *(Software/Host)* / Gate 4A *(Physical)* | **Gate 4A *(Passed — 2026-12-01 build)*; Wave 1–4 Software & Non-Destructive Gate *(Passed — 2026-12-11)* — Chờ lệnh Flash build mới & nghiệm thu vật lý** |
 | **Phase 5** | Web Application (React + Vite + TS) | **DONE (Compile/Test/Build Verified)** | 100% | **Web Dashboard Gate *(Passed — 2026-12-11: `9/9` Java Testcontainers + CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)*** |
 | **Phase 6** | Mobile Application (Flutter + Riverpod) | **IMPLEMENTED / BLOCKED** *(Flutter & Android SDK not installed on workstation — 35 files, 26 Dart files verified via static import check; `flutter test` & APK build pending SDK)* | ~80% *(Source & Tests Implemented)* | **Mobile MVP Gate *(Blocked on Flutter & Android SDK for `flutter analyze` / `flutter test` / APK build)*** |
-| **Phase 7** | AIoT Smart Hub & Automation Rules | Not Started | 0% | Smart Hub Gate |
+| **Phase 7** | AIoT Smart Hub & Automation Rules | **DONE (Backend + Web Integration Verified)** *(Telemetry Charts, MQTT/TLS activation, live Docker E2E & node IoT vật lý chưa thực hiện)* | 100% *(Phạm vi Phase 7 đã triển khai: Rooms/Scenes/Automations/Reminders/Pomodoro)* | **Smart Hub Integration Gate *(Passed — 2026-12-11: Java `11/11`, Vitest `23/23`, firmware-node `7/7`, OpenAPI `OK`)*; Live E2E & Physical IoT *(Not Run)*** |
 | **Phase 8** | Learning, RAG, Vision, Memory & Voice Phase B | Not Started | 0% | Advanced AI Gate |
 | **Phase 9** | Digital Twin 3D, Enclosure & Product Finalization | Not Started | 0% | Final Defense Gate |
 
@@ -60,3 +60,10 @@
   - **Mã nguồn & Cấu hình (`apps/mobile/`):** Triển khai đầy đủ `35` tệp (gồm `9` tệp dự án/Android với Kotlin Gradle + `AndroidManifest.xml`, `11` tệp Core layer với `pubspec.yaml` + Riverpod + Dio Bearer/401 coalesced refresh + RFC 9457 `ProblemDetailsException` + `FlutterSecureStorage` + `/ws/client` + GoRouter 6-tab shell + local notifications, `12` tệp shared widgets & 10 feature screens gồm `NovaFaceWidget` 9 biểu cảm + QR pairing + Chat/WAV 16kHz PTT + IoT commands với `X-Idempotency-Key` + Pomodoro/Reminders cục bộ, và `3` tệp test tự động).
   - **Kiểm chứng & Ghi nhận Blocker:** Static Dart import & `pubspec.yaml` check **PASSED** (`26` `.dart` files, `0` missing local imports, `0` undeclared package imports); `validate_phase0.py` **PASSED** (`0` errors). Các bước `flutter pub get`, `flutter analyze`, `flutter test`, và `flutter build apk` giữ trạng thái **`BLOCKED`** vì **Flutter & Android SDK not installed on workstation** (`flutter`, `dart`, `adb` không có trong `PATH`).
   - Chi tiết: [phase-6-completion-report.md](./phase-6-completion-report.md) và [apps/mobile/README.md](../../apps/mobile/README.md).
+
+- **2026-12-11 (Phase 7 — DONE, Backend + Web Integration Verified — AIoT Smart Hub, Scenes, Automations, Reminders & Pomodoro):**
+  - **Backend (`apps/backend`, `apps/ai-engine`):** Flyway `V4` (schema `core`: `rooms`, `scenes`, `automation_rules`, `automation_runs`, `reminders`, `pomodoro_sessions`), REST `/api/v1/rooms|scenes|automations|reminders|pomodoro/*`, cooldown + anti-loop guard, 4 AI tool mới qua `AiToolExecutionGateway`. Kết quả: Java Testcontainers **`11/11`**, AI Engine pytest **`15 passed / 3 skipped`**, OpenAPI 3.1 **`OK`**.
+  - **Firmware nodes (`firmware/iot-nodes`):** template `smart-light` + `env-sensor` + `shared/nova_iot_mqtt` (low-voltage), host pytest **`7 passed`** (chưa build ESP-IDF / chưa flash).
+  - **Web (`apps/web`):** typed API clients `src/api/smartHubApi.ts`, trang Smart Home Hub (Rooms/Scenes/Automations), Reminders, Study Timer (Pomodoro đồng bộ trạng thái backend); `npm run typecheck` **`0` errors**, `npm test` **`23/23` Vitest** (11 test mới), `npm run build` bundle **`470.16 kB`** JS.
+  - **Chưa thực hiện (giữ trung thực):** Telemetry Charts, kích hoạt MQTT/TLS, live Docker E2E, node IoT vật lý. Phase 4 vật lý và Phase 6 Flutter SDK vẫn `BLOCKED`.
+  - Chi tiết: [phase-7-completion-report.md](./phase-7-completion-report.md).

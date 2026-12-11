@@ -44,6 +44,28 @@ def build_honest_final_reply(
             elif item.toolName == "robot.get_status":
                 st = (item.data or {}).get("status", "UNKNOWN")
                 parts.append(f"Trạng thái robot hiện tại: {st}.")
+            elif item.toolName == "scene.execute":
+                scene_name = (item.data or {}).get("sceneName", "ngữ cảnh")
+                scene_status = (item.data or {}).get("sceneStatus", "SUCCESS")
+                ok_cnt = (item.data or {}).get("succeededCount", 0)
+                fail_cnt = (item.data or {}).get("failedCount", 0)
+                if scene_status == "PARTIAL_FAILURE":
+                    parts.append(
+                        f"Đã chạy ngữ cảnh {scene_name} với một phần thành công ({ok_cnt} thành công, {fail_cnt} thất bại)."
+                    )
+                else:
+                    parts.append(f"Đã kích hoạt ngữ cảnh {scene_name} thành công ({ok_cnt} lệnh).")
+            elif item.toolName == "reminder.create":
+                title = (item.data or {}).get("title", "nhắc nhở")
+                parts.append(f"Đã tạo lời nhắc: {title}.")
+            elif item.toolName == "learning.start_pomodoro":
+                mins = (item.data or {}).get("focusMinutes", 25)
+                topic = (item.data or {}).get("topic", "Focus Session")
+                parts.append(f"Đã bắt đầu phiên Pomodoro {mins} phút ({topic}).")
+            elif item.toolName == "learning.stop_pomodoro":
+                status = (item.data or {}).get("status", "COMPLETED")
+                secs = (item.data or {}).get("completedFocusSeconds", 0)
+                parts.append(f"Đã dừng phiên Pomodoro ({status}, {secs} giây tập trung).")
             else:
                 parts.append(item.detail or f"Đã thực thi {item.toolName}.")
         elif item.outcome == "PENDING_ACK":

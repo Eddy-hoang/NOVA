@@ -24,6 +24,9 @@ tags:
   - name: Users
   - name: Robots
   - name: Devices
+  - name: Rooms
+  - name: Scenes
+  - name: Automations
   - name: Conversations
   - name: Learning
   - name: Reminders
@@ -523,6 +526,620 @@ paths:
                 $ref: '#/components/schemas/ReminderResponse'
         '400':
           $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /rooms:
+    get:
+      tags: [Rooms]
+      operationId: listRooms
+      summary: List rooms belonging to the current tenant
+      responses:
+        '200':
+          description: Room list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+    post:
+      tags: [Rooms]
+      operationId: createRoom
+      summary: Create a new room in the current tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRoomRequest'
+      responses:
+        '201':
+          description: Room created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RoomResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+
+  /rooms/{roomId}:
+    delete:
+      tags: [Rooms]
+      operationId: deleteRoom
+      summary: Delete an owned room
+      parameters:
+        - name: roomId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Room deleted
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /scenes:
+    get:
+      tags: [Scenes]
+      operationId: listScenes
+      summary: List Smart Hub scenes belonging to the current tenant
+      responses:
+        '200':
+          description: Scene list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SceneListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+    post:
+      tags: [Scenes]
+      operationId: createScene
+      summary: Create a multi-device Smart Hub scene
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertSceneRequest'
+      responses:
+        '201':
+          description: Scene created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SceneResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /scenes/{sceneId}:
+    get:
+      tags: [Scenes]
+      operationId: getScene
+      summary: Get a single owned Smart Hub scene
+      parameters:
+        - name: sceneId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Scene detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SceneResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+    put:
+      tags: [Scenes]
+      operationId: updateScene
+      summary: Update an owned Smart Hub scene
+      parameters:
+        - name: sceneId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertSceneRequest'
+      responses:
+        '200':
+          description: Scene updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SceneResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+    delete:
+      tags: [Scenes]
+      operationId: deleteScene
+      summary: Delete an owned Smart Hub scene
+      parameters:
+        - name: sceneId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Scene deleted
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /scenes/{sceneId}/execute:
+    post:
+      tags: [Scenes]
+      operationId: executeScene
+      summary: Execute all device actions in a scene with per-action status and partial-failure reporting
+      parameters:
+        - name: sceneId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Scene execution summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SceneExecutionResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /automations:
+    get:
+      tags: [Automations]
+      operationId: listAutomations
+      summary: List automation rules for the current tenant
+      responses:
+        '200':
+          description: Automation rule list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRuleListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+    post:
+      tags: [Automations]
+      operationId: createAutomation
+      summary: Create a Smart Hub automation rule with cooldown and anti-loop validation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAutomationRuleRequest'
+      responses:
+        '201':
+          description: Automation rule created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRuleResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /automations/{ruleId}:
+    get:
+      tags: [Automations]
+      operationId: getAutomation
+      summary: Get an owned automation rule
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Automation rule detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRuleResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+    patch:
+      tags: [Automations]
+      operationId: updateAutomation
+      summary: Enable/disable or update an owned automation rule
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAutomationRuleRequest'
+      responses:
+        '200':
+          description: Automation rule updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRuleResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+    delete:
+      tags: [Automations]
+      operationId: deleteAutomation
+      summary: Delete an owned automation rule
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Automation rule deleted
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /automations/{ruleId}/run:
+    post:
+      tags: [Automations]
+      operationId: runAutomation
+      summary: Trigger an automation rule enforcing cooldown and max-depth anti-loop guards
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: X-Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Automation execution record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /automations/{ruleId}/runs:
+    get:
+      tags: [Automations]
+      operationId: listAutomationRuns
+      summary: List recent execution history for an owned automation rule
+      parameters:
+        - name: ruleId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Automation runs list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /reminders:
+    get:
+      tags: [Reminders]
+      operationId: listUserReminders
+      summary: List reminders for the authenticated user
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PENDING, COMPLETED, CANCELLED]
+      responses:
+        '200':
+          description: Reminder list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase7ReminderListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+    post:
+      tags: [Reminders]
+      operationId: createUserReminder
+      summary: Create a timezone-aware reminder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePhase7ReminderRequest'
+      responses:
+        '201':
+          description: Reminder created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase7ReminderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /reminders/{reminderId}:
+    patch:
+      tags: [Reminders]
+      operationId: updateUserReminder
+      summary: Update, complete, or cancel an owned reminder
+      parameters:
+        - name: reminderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateReminderRequest'
+      responses:
+        '200':
+          description: Reminder updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase7ReminderResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+    delete:
+      tags: [Reminders]
+      operationId: deleteUserReminder
+      summary: Delete an owned reminder
+      parameters:
+        - name: reminderId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Reminder deleted
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /pomodoro/sessions:
+    get:
+      tags: [Learning]
+      operationId: listPomodoroSessions
+      summary: List Pomodoro sessions for the authenticated user
+      responses:
+        '200':
+          description: Pomodoro sessions list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PomodoroSessionListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+    post:
+      tags: [Learning]
+      operationId: createPomodoroSession
+      summary: Start a new Pomodoro focus session
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartPhase7PomodoroRequest'
+      responses:
+        '201':
+          description: Pomodoro session started
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase7PomodoroSessionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /pomodoro/sessions/{sessionId}/pause:
+    post:
+      tags: [Learning]
+      operationId: pauseActivePomodoroSession
+      summary: Pause a running Pomodoro session
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Pomodoro session paused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase7PomodoroSessionResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+
+  /pomodoro/sessions/{sessionId}/resume:
+    post:
+      tags: [Learning]
+      operationId: resumePomodoroSession
+      summary: Resume a paused Pomodoro session
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Pomodoro session resumed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase7PomodoroSessionResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+
+  /pomodoro/sessions/{sessionId}/stop:
+    post:
+      tags: [Learning]
+      operationId: stopPomodoroSession
+      summary: Stop (complete or cancel) an active Pomodoro session
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StopPomodoroRequest'
+      responses:
+        '200':
+          description: Pomodoro session stopped
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Phase7PomodoroSessionResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+        '409':
+          $ref: '#/components/responses/ConflictProblem'
+
+  /pomodoro/stats:
+    get:
+      tags: [Learning]
+      operationId: getPomodoroStats
+      summary: Get aggregated Pomodoro focus statistics from PostgreSQL
+      responses:
+        '200':
+          description: Pomodoro statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PomodoroStatsResponse'
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
 
@@ -1082,3 +1699,428 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReminderResponse'
+
+    CreateRoomRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+
+    RoomResponse:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    RoomListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RoomResponse'
+
+    SceneActionItem:
+      type: object
+      required: [deviceId, action]
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+        action:
+          type: string
+          enum: [TURN_ON, TURN_OFF, SET_BRIGHTNESS, SET_SPEED, SYNC_STATE]
+        parameters:
+          type: object
+          additionalProperties: true
+
+    UpsertSceneRequest:
+      type: object
+      required: [name, actions]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        description:
+          type: [string, 'null']
+          maxLength: 500
+        actions:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/SceneActionItem'
+
+    SceneResponse:
+      type: object
+      required: [id, name, actions, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: [string, 'null']
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SceneActionItem'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SceneListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SceneResponse'
+
+    SceneActionResult:
+      type: object
+      required: [deviceId, action, status]
+      properties:
+        deviceId:
+          type: string
+          format: uuid
+        action:
+          type: string
+        status:
+          type: string
+          enum: [DISPATCHED, FAILED]
+        commandId:
+          type: [string, 'null']
+          format: uuid
+        errorCode:
+          type: [string, 'null']
+        detail:
+          type: [string, 'null']
+
+    SceneExecutionResponse:
+      type: object
+      required: [sceneId, sceneName, status, totalActions, succeededCount, failedCount, summary, results, executedAt]
+      properties:
+        sceneId:
+          type: string
+          format: uuid
+        sceneName:
+          type: string
+        status:
+          type: string
+          enum: [SUCCESS, PARTIAL_FAILURE, FAILED]
+        totalActions:
+          type: integer
+        succeededCount:
+          type: integer
+        failedCount:
+          type: integer
+        summary:
+          type: string
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SceneActionResult'
+        executedAt:
+          type: string
+          format: date-time
+
+    CreateAutomationRuleRequest:
+      type: object
+      required: [name, triggerType, action]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        triggerType:
+          type: string
+          enum: [MANUAL, SCHEDULE, TELEMETRY_THRESHOLD, DEVICE_STATE]
+        triggerConfig:
+          type: object
+          additionalProperties: true
+        condition:
+          type: object
+          additionalProperties: true
+        action:
+          type: object
+          additionalProperties: true
+        enabled:
+          type: boolean
+          default: true
+        cooldownSeconds:
+          type: integer
+          minimum: 0
+          maximum: 86400
+          default: 30
+
+    UpdateAutomationRuleRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        triggerType:
+          type: string
+          enum: [MANUAL, SCHEDULE, TELEMETRY_THRESHOLD, DEVICE_STATE]
+        triggerConfig:
+          type: object
+          additionalProperties: true
+        condition:
+          type: object
+          additionalProperties: true
+        action:
+          type: object
+          additionalProperties: true
+        enabled:
+          type: boolean
+        cooldownSeconds:
+          type: integer
+          minimum: 0
+          maximum: 86400
+
+    AutomationRuleResponse:
+      type: object
+      required: [id, name, triggerType, triggerConfig, condition, action, enabled, cooldownSeconds, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        triggerType:
+          type: string
+          enum: [MANUAL, SCHEDULE, TELEMETRY_THRESHOLD, DEVICE_STATE]
+        triggerConfig:
+          type: object
+          additionalProperties: true
+        condition:
+          type: object
+          additionalProperties: true
+        action:
+          type: object
+          additionalProperties: true
+        enabled:
+          type: boolean
+        cooldownSeconds:
+          type: integer
+        lastTriggeredAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    AutomationRuleListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AutomationRuleResponse'
+
+    AutomationRunResponse:
+      type: object
+      required: [id, ruleId, status, summary, executedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        ruleId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [SUCCESS, PARTIAL_FAILURE, FAILED, SKIPPED_COOLDOWN, SKIPPED_DISABLED, BLOCKED_LOOP]
+        summary:
+          type: string
+        executedAt:
+          type: string
+          format: date-time
+
+    AutomationRunListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AutomationRunResponse'
+
+    CreatePhase7ReminderRequest:
+      type: object
+      required: [title, dueAt]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        dueAt:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          default: Asia/Ho_Chi_Minh
+          maxLength: 64
+        recurrenceRule:
+          type: [string, 'null']
+          maxLength: 120
+
+    UpdateReminderRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        dueAt:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          maxLength: 64
+        recurrenceRule:
+          type: [string, 'null']
+          maxLength: 120
+        status:
+          type: string
+          enum: [PENDING, COMPLETED, CANCELLED]
+
+    Phase7ReminderResponse:
+      type: object
+      required: [id, title, dueAt, timezone, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        dueAt:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+        recurrenceRule:
+          type: [string, 'null']
+        status:
+          type: string
+          enum: [PENDING, COMPLETED, CANCELLED]
+        completedAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    Phase7ReminderListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Phase7ReminderResponse'
+
+    StartPhase7PomodoroRequest:
+      type: object
+      properties:
+        topic:
+          type: string
+          maxLength: 160
+          default: Focus Session
+        focusMinutes:
+          type: integer
+          minimum: 1
+          maximum: 180
+          default: 25
+        breakMinutes:
+          type: integer
+          minimum: 1
+          maximum: 60
+          default: 5
+
+    StopPomodoroRequest:
+      type: object
+      properties:
+        completed:
+          type: boolean
+          default: true
+
+    Phase7PomodoroSessionResponse:
+      type: object
+      required: [id, topic, focusMinutes, breakMinutes, status, startedAt, completedFocusSeconds, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        topic:
+          type: string
+        focusMinutes:
+          type: integer
+        breakMinutes:
+          type: integer
+        status:
+          type: string
+          enum: [RUNNING, PAUSED, COMPLETED, CANCELLED]
+        startedAt:
+          type: string
+          format: date-time
+        pausedAt:
+          type: [string, 'null']
+          format: date-time
+        endedAt:
+          type: [string, 'null']
+          format: date-time
+        completedFocusSeconds:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    PomodoroSessionListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Phase7PomodoroSessionResponse'
+
+    PomodoroStatsResponse:
+      type: object
+      required: [totalSessions, completedSessions, cancelledSessions, activeSessions, totalFocusSeconds, totalFocusMinutes]
+      properties:
+        totalSessions:
+          type: integer
+        completedSessions:
+          type: integer
+        cancelledSessions:
+          type: integer
+        activeSessions:
+          type: integer
+        totalFocusSeconds:
+          type: integer
+        totalFocusMinutes:
+          type: number

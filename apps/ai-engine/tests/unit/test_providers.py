@@ -288,3 +288,62 @@ async def test_piper_tts_resampling_missing_model_and_google_cloud_tts(tmp_path:
     assert g_res.simulated is False
     assert g_res.provider.startswith("google-cloud-tts:")
     assert g_res.sample_rate_hz == 16000
+
+
+@pytest.mark.asyncio
+async def test_mock_llm_phase7_tool_proposals_and_gemini_schema_sanitization() -> None:
+    from app.providers.llm.cloud_adapters import _sanitize_gemini_schema
+    from app.tools.registry import get_allowed_tool_descriptions, validate_tool_call
+
+    llm = MockLLMProvider()
+
+    start_res = await llm.generate_turn(
+        system_prompt="sys",
+        user_text="Bắt đầu pomodoro 30 phút giúp mình",
+        history=[],
+        allowed_devices=[],
+        allowed_robots=[],
+        allowed_tools=[],
+    )
+    assert start_res.proposed_tools[0]["toolName"] == "learning.start_pomodoro"
+    assert start_res.proposed_tools[0]["arguments"]["focusMinutes"] == 30
+    assert validate_tool_call("learning.start_pomodoro", start_res.proposed_tools[0]["arguments"]) is not None
+
+    stop_res = await llm.generate_turn(
+        system_prompt="sys",
+        user_text="Dừng pomodoro ngay",
+        history=[],
+        allowed_devices=[],
+        allowed_robots=[],
+        allowed_tools=[],
+    )
+    assert stop_res.proposed_tools[0]["toolName"] == "learning.stop_pomodoro"
+    assert validate_tool_call("learning.stop_pomodoro", stop_res.proposed_tools[0]["arguments"]) is not None
+
+    rem_res = await llm.generate_turn(
+        system_prompt="sys",
+        user_text="Nhắc tôi nộp bài tập lúc 8 giờ",
+        history=[],
+        allowed_devices=[],
+        allowed_robots=[],
+        allowed_tools=[],
+    )
+    assert rem_res.proposed_tools[0]["toolName"] == "reminder.create"
+    assert validate_tool_call("reminder.create", rem_res.proposed_tools[0]["arguments"]) is not None
+
+    scene_id = "11111111-1111-4111-8111-111111111111"
+    scene_res = await llm.generate_turn(
+        system_prompt="sys",
+        user_text=f"Kích hoạt scene {scene_id}",
+        history=[],
+        allowed_devices=[],
+        allowed_robots=[],
+        allowed_tools=[],
+    )
+    assert scene_res.proposed_tools[0]["toolName"] == "scene.execute"
+    assert scene_res.proposed_tools[0]["arguments"]["sceneId"] == scene_id
+
+    for tool in get_allowed_tool_descriptions():
+        sanitized = _sanitize_gemini_schema(tool["parameters"])
+        assert "anyOf" not in json.dumps(sanitized)
+        assert sanitized.get("type") == "object"

@@ -11,8 +11,11 @@ import { IotPage } from "@/pages/IotPage";
 import { LandingPage } from "@/pages/LandingPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { RegisterPage } from "@/pages/RegisterPage";
+import { RemindersPage } from "@/pages/RemindersPage";
 import { RobotsPage } from "@/pages/RobotsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
+import { SmartHubPage } from "@/pages/SmartHubPage";
+import { StudyPage } from "@/pages/StudyPage";
 
 export function createAppQueryClient(): QueryClient {
   return new QueryClient({
@@ -45,6 +48,10 @@ export function AppRoutes() {
         <Route path="robots" element={<RobotsPage />} />
         <Route path="chat" element={<ChatPage />} />
         <Route path="iot" element={<IotPage />} />
+        <Route path="smart-home" element={<SmartHubPage />} />
+        <Route path="automations" element={<SmartHubPage />} />
+        <Route path="reminders" element={<RemindersPage />} />
+        <Route path="study" element={<StudyPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

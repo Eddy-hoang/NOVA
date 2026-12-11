@@ -1,4 +1,4 @@
-"""Allowlisted Phase 3/3.1 tool registry and strict argument validator."""
+"""Allowlisted tool registry and strict argument validator (Phase 3..7)."""
 
 from __future__ import annotations
 
@@ -10,9 +10,13 @@ from .schemas import (
     IotGetDeviceStatusArgs,
     IotListDevicesArgs,
     IotSetPowerArgs,
+    LearningStartPomodoroArgs,
+    LearningStopPomodoroArgs,
+    ReminderCreateArgs,
     RobotGetStatusArgs,
     RobotSetBrightnessArgs,
     RobotSetVolumeArgs,
+    SceneExecuteArgs,
 )
 
 TOOL_SCHEMA_MAP: dict[str, type[BaseModel]] = {
@@ -22,6 +26,10 @@ TOOL_SCHEMA_MAP: dict[str, type[BaseModel]] = {
     "robot.get_status": RobotGetStatusArgs,
     "robot.set_volume": RobotSetVolumeArgs,
     "robot.set_brightness": RobotSetBrightnessArgs,
+    "scene.execute": SceneExecuteArgs,
+    "reminder.create": ReminderCreateArgs,
+    "learning.start_pomodoro": LearningStartPomodoroArgs,
+    "learning.stop_pomodoro": LearningStopPomodoroArgs,
 }
 
 TOOL_DESCRIPTIONS: dict[str, str] = {
@@ -31,6 +39,10 @@ TOOL_DESCRIPTIONS: dict[str, str] = {
     "robot.get_status": "Get online status, volume, and brightness for an owned NOVA desk robot.",
     "robot.set_volume": "Set NOVA desk robot speaker volume (0..100).",
     "robot.set_brightness": "Set NOVA desk robot screen brightness (0..100).",
+    "scene.execute": "Execute an owned Smart Hub scene by sceneId across its configured IoT devices.",
+    "reminder.create": "Create a timezone-aware study or personal reminder with title and ISO-8601 dueAt.",
+    "learning.start_pomodoro": "Start a Pomodoro focus session with focusMinutes (1..180), breakMinutes (1..60), and topic.",
+    "learning.stop_pomodoro": "Stop an active Pomodoro session (optional sessionId; defaults to latest active session).",
 }
 
 

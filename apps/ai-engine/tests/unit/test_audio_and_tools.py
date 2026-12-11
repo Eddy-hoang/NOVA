@@ -61,3 +61,33 @@ def test_tool_registry_validates_known_and_rejects_unknown_or_out_of_range() -> 
     assert validate_tool_call("system.exec", {"cmd": "whoami"}) is None
     assert validate_tool_call("learning.start_pomodoro", {"workMinutes": 25}) is None
     assert validate_tool_call("robot.set_volume", {"robotId": "11111111-1111-4111-8111-111111111111", "volume": 150}) is None
+
+
+def test_phase7_tool_schemas_validate_and_reject_invalid_args() -> None:
+    scene_ok = validate_tool_call(
+        "scene.execute", {"sceneId": "11111111-1111-4111-8111-111111111111"}
+    )
+    assert scene_ok == {"sceneId": "11111111-1111-4111-8111-111111111111"}
+    assert validate_tool_call("scene.execute", {"sceneId": "not-a-uuid"}) is None
+
+    rem_ok = validate_tool_call(
+        "reminder.create",
+        {
+            "title": "Ôn tập chương 5",
+            "dueAt": "2026-12-15T14:00:00Z",
+            "timezone": "Asia/Ho_Chi_Minh",
+        },
+    )
+    assert rem_ok is not None
+    assert rem_ok["title"] == "Ôn tập chương 5"
+    assert validate_tool_call("reminder.create", {"title": "", "dueAt": "2026-12-15T14:00:00Z"}) is None
+
+    pomo_start = validate_tool_call(
+        "learning.start_pomodoro", {"focusMinutes": 25, "breakMinutes": 5, "topic": "Math"}
+    )
+    assert pomo_start == {"focusMinutes": 25, "breakMinutes": 5, "topic": "Math"}
+    assert validate_tool_call("learning.start_pomodoro", {"focusMinutes": 0}) is None
+
+    pomo_stop = validate_tool_call("learning.stop_pomodoro", {"completed": True})
+    assert pomo_stop == {"sessionId": None, "completed": True}
+    assert validate_tool_call("learning.stop_pomodoro", {"unknownField": 1}) is None

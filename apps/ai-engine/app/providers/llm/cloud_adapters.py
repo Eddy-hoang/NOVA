@@ -15,6 +15,17 @@ from app.providers.base.interfaces import LLMProvider, LLMResult
 
 def _sanitize_gemini_schema(schema: dict[str, Any]) -> dict[str, Any]:
     """Strip JSON-schema keys unsupported by Gemini FunctionDeclaration parameters."""
+    if "anyOf" in schema and isinstance(schema["anyOf"], list):
+        non_null = [
+            branch
+            for branch in schema["anyOf"]
+            if isinstance(branch, dict) and branch.get("type") != "null"
+        ]
+        if non_null:
+            merged = {k: v for k, v in schema.items() if k != "anyOf"}
+            merged.update(non_null[0])
+            return _sanitize_gemini_schema(merged)
+
     cleaned: dict[str, Any] = {}
     for k, v in schema.items():
         if k in {"$schema", "title", "additionalProperties", "default"}:

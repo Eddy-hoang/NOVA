@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
+  BellRing,
   Bot,
   Cpu,
+  Home,
+  Timer,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -26,6 +29,9 @@ const NAV_ITEMS = [
   { to: "/app/robots", label: "Robots", icon: Bot, end: false },
   { to: "/app/chat", label: "AI Chat & Voice", icon: MessageSquare, end: false },
   { to: "/app/iot", label: "IoT Devices", icon: Cpu, end: false },
+  { to: "/app/smart-home", label: "Smart Home Hub", icon: Home, end: false },
+  { to: "/app/reminders", label: "Reminders", icon: BellRing, end: false },
+  { to: "/app/study", label: "Study Timer", icon: Timer, end: false },
   { to: "/app/settings", label: "Settings", icon: Settings, end: false },
 ] as const;
 
@@ -102,13 +108,7 @@ export function AppLayout() {
             </p>
             <div className="mt-2 space-y-1 px-3 text-xs text-muted-foreground">
               <div className="flex items-center justify-between py-1">
-                <span>Automation Rules</span>
-                <Badge variant="outline" className="text-[10px]">
-                  Phase 7
-                </Badge>
-              </div>
-              <div className="flex items-center justify-between py-1">
-                <span>RAG &amp; Pomodoro</span>
+                <span>RAG &amp; Memory</span>
                 <Badge variant="outline" className="text-[10px]">
                   Phase 8
                 </Badge>

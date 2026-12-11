@@ -9,6 +9,7 @@ import re
 import struct
 import time
 import wave
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
@@ -148,6 +149,75 @@ class MockLLMProvider(LLMProvider):
                 }
             )
             draft = f"Đang kiểm tra trạng thái robot {robot['name']}."
+        elif "pomodoro" in lower and (
+            "dừng" in lower or "stop" in lower or "kết thúc" in lower or "hoàn thành" in lower
+        ):
+            uuid_match = re.search(
+                r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", lower
+            )
+            args: dict[str, Any] = {"completed": True}
+            if uuid_match:
+                args["sessionId"] = uuid_match.group(0)
+            proposed.append(
+                {
+                    "callId": str(uuid4()),
+                    "toolName": "learning.stop_pomodoro",
+                    "arguments": args,
+                }
+            )
+            draft = "Đang kết thúc phiên học Pomodoro của bạn."
+            emotion = "SPEAKING"
+        elif "pomodoro" in lower and (
+            "bắt đầu" in lower or "start" in lower or "học" in lower or "tập trung" in lower
+        ):
+            match = re.search(r"(\d{1,3})", lower)
+            focus_min = min(max(int(match.group(1)), 1), 180) if match else 25
+            proposed.append(
+                {
+                    "callId": str(uuid4()),
+                    "toolName": "learning.start_pomodoro",
+                    "arguments": {
+                        "focusMinutes": focus_min,
+                        "breakMinutes": 5,
+                        "topic": "Focus Session",
+                    },
+                }
+            )
+            draft = f"Đang bắt đầu phiên Pomodoro {focus_min} phút."
+            emotion = "SPEAKING"
+        elif "nhắc tôi" in lower or "tạo nhắc nhở" in lower or "remind me" in lower:
+            due = (datetime.now(timezone.utc) + timedelta(hours=1)).replace(microsecond=0)
+            proposed.append(
+                {
+                    "callId": str(uuid4()),
+                    "toolName": "reminder.create",
+                    "arguments": {
+                        "title": user_text.strip()[:200],
+                        "dueAt": due.isoformat(),
+                        "timezone": "Asia/Ho_Chi_Minh",
+                    },
+                }
+            )
+            draft = "Đang tạo lời nhắc cho bạn."
+            emotion = "SPEAKING"
+        elif ("scene" in lower or "ngữ cảnh" in lower) and (
+            "chạy" in lower or "kích hoạt" in lower or "run" in lower or "execute" in lower
+        ):
+            uuid_match = re.search(
+                r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", lower
+            )
+            if uuid_match:
+                proposed.append(
+                    {
+                        "callId": str(uuid4()),
+                        "toolName": "scene.execute",
+                        "arguments": {"sceneId": uuid_match.group(0)},
+                    }
+                )
+                draft = "Đang kích hoạt ngữ cảnh Smart Hub."
+                emotion = "SPEAKING"
+            else:
+                draft = "Vui lòng cung cấp mã sceneId để kích hoạt ngữ cảnh."
         else:
             # Multi-turn awareness in mock mode
             prev_user = [m["content"] for m in history if m.get("role") == "user"]

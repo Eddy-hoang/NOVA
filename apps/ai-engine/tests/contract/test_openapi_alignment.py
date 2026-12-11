@@ -18,6 +18,13 @@ def test_fastapi_routes_match_internal_openapi_contract() -> None:
         "/internal/v1/speech/tts",
         "/internal/v1/orchestrator/turn",
         "/internal/v1/orchestrator/respond",
+        "/internal/v1/rag/index",
+        "/internal/v1/rag/documents/{documentId}",
+        "/internal/v1/rag/query",
+        "/internal/v1/vision/analyze",
+        "/internal/v1/learning/tutor",
+        "/internal/v1/learning/quiz/generate",
+        "/internal/v1/learning/flashcards/generate",
     }
     spec_paths = {f"/internal/v1{p}" for p in spec["paths"].keys()}
     assert expected_paths.issubset(spec_paths)

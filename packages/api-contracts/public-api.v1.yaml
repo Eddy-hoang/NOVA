@@ -30,6 +30,9 @@ tags:
   - name: Conversations
   - name: Learning
   - name: Reminders
+  - name: Knowledge
+  - name: Memory
+  - name: Vision
 
 security:
   - bearerAuth: []
@@ -1143,6 +1146,412 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
 
+  # ==================== Phase 8: Knowledge Base & RAG ====================
+  /knowledge/documents:
+    get:
+      tags: [Knowledge]
+      operationId: listKnowledgeDocuments
+      summary: List tenant-scoped Knowledge Base documents
+      responses:
+        '200':
+          description: Knowledge documents list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeDocumentListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+    post:
+      tags: [Knowledge]
+      operationId: createKnowledgeDocument
+      summary: Upload and index a Knowledge Base document (max 200 KB UTF-8 text)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateKnowledgeDocumentRequest'
+      responses:
+        '201':
+          description: Document saved and indexed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeDocumentDto'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /knowledge/documents/{documentId}:
+    delete:
+      tags: [Knowledge]
+      operationId: deleteKnowledgeDocument
+      summary: Delete a Knowledge Base document and its vector chunks
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Document deleted
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /knowledge/query:
+    post:
+      tags: [Knowledge]
+      operationId: queryKnowledgeBase
+      summary: Query tenant Knowledge Base using grounded RAG
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KnowledgeQueryRequest'
+      responses:
+        '200':
+          description: Grounded RAG answer with citations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KnowledgeQueryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+
+  # ==================== Phase 8: Consented Memory ====================
+  /memory:
+    get:
+      tags: [Memory]
+      operationId: listMemoryItems
+      summary: List user's consented long-term memory items
+      responses:
+        '200':
+          description: Memory items list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+    post:
+      tags: [Memory]
+      operationId: createMemoryItem
+      summary: Store a personal memory item (requires consentGranted=true)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMemoryRequest'
+      responses:
+        '201':
+          description: Memory item stored with explicit consent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MemoryItemDto'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /memory/{memoryId}:
+    delete:
+      tags: [Memory]
+      operationId: deleteMemoryItem
+      summary: Delete a personal memory item (right to forget)
+      parameters:
+        - name: memoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Memory item deleted
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  # ==================== Phase 8: Vision & OCR ====================
+  /vision/analyze:
+    post:
+      tags: [Vision]
+      operationId: analyzeVisionImage
+      summary: Analyze an uploaded Base64 image via OCR / Vision AI (raw image is never persisted)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisionAnalyzeRequest'
+      responses:
+        '200':
+          description: Vision / OCR analysis result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisionAnalysisDto'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /vision/history:
+    get:
+      tags: [Vision]
+      operationId: listVisionHistory
+      summary: List metadata and extracted text from previous Vision / OCR analyses
+      responses:
+        '200':
+          description: Vision analysis history
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisionHistoryResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  # ==================== Phase 8: AI Tutor, Quizzes, Flashcards & Analytics ====================
+  /learning/tutor/sessions:
+    get:
+      tags: [Learning]
+      operationId: listTutorSessions
+      summary: List user's AI Tutor sessions
+      responses:
+        '200':
+          description: Tutor sessions list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TutorSessionListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /learning/tutor/ask:
+    post:
+      tags: [Learning]
+      operationId: askAiTutor
+      summary: Ask the AI Tutor a question (creates or appends to a tutor session)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TutorAskRequest'
+      responses:
+        '200':
+          description: Tutor response and updated session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TutorAskResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /learning/quizzes:
+    get:
+      tags: [Learning]
+      operationId: listQuizzes
+      summary: List user's generated quizzes
+      responses:
+        '200':
+          description: Quizzes list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /learning/quizzes/generate:
+    post:
+      tags: [Learning]
+      operationId: generateQuiz
+      summary: Generate and persist a new multiple-choice quiz via AI Engine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateQuizRequest'
+      responses:
+        '201':
+          description: Quiz generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizDto'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /learning/quizzes/{quizId}/submit:
+    post:
+      tags: [Learning]
+      operationId: submitQuizAttempt
+      summary: Submit quiz answers for authoritative server-side grading
+      parameters:
+        - name: quizId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitQuizRequest'
+      responses:
+        '200':
+          description: Graded quiz attempt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizAttemptDto'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /learning/flashcards/decks:
+    get:
+      tags: [Learning]
+      operationId: listFlashcardDecks
+      summary: List user's flashcard decks and cards
+      responses:
+        '200':
+          description: Flashcard decks list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlashcardDeckListResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /learning/flashcards/decks/generate:
+    post:
+      tags: [Learning]
+      operationId: generateFlashcardDeck
+      summary: Generate and persist a new flashcard deck via AI Engine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerateFlashcardDeckRequest'
+      responses:
+        '201':
+          description: Flashcard deck generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlashcardDeckDto'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /learning/flashcards/{cardId}/review:
+    post:
+      tags: [Learning]
+      operationId: reviewFlashcard
+      summary: Submit an SM-2 lite spaced-repetition review rating (1..5) for a flashcard
+      parameters:
+        - name: cardId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewFlashcardRequest'
+      responses:
+        '200':
+          description: Updated flashcard scheduling state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlashcardDto'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /learning/flashcards/decks/{deckId}:
+    delete:
+      tags: [Learning]
+      operationId: deleteFlashcardDeck
+      summary: Delete a flashcard deck and all its cards
+      parameters:
+        - name: deckId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Deck deleted
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
+  /learning/analytics:
+    get:
+      tags: [Learning]
+      operationId: getLearningAnalytics
+      summary: Get aggregated real PostgreSQL learning analytics for authenticated tenant/user
+      responses:
+        '200':
+          description: Aggregated learning analytics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LearningAnalyticsDto'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2121,6 +2530,555 @@ components:
         activeSessions:
           type: integer
         totalFocusSeconds:
+          type: integer
+        totalFocusMinutes:
+          type: number
+
+    # ==================== Phase 8 Schemas ====================
+    CreateKnowledgeDocumentRequest:
+      type: object
+      required: [title, content]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        content:
+          type: string
+          minLength: 1
+        sourceType:
+          type: string
+          enum: [TEXT, NOTE, MARKDOWN, OCR]
+          default: TEXT
+
+    KnowledgeDocumentDto:
+      type: object
+      required: [id, title, sourceType, contentSizeBytes, chunkCount, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        sourceType:
+          type: string
+        contentSizeBytes:
+          type: integer
+        chunkCount:
+          type: integer
+        status:
+          type: string
+          enum: [PENDING, INDEXED, FAILED]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    KnowledgeDocumentListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/KnowledgeDocumentDto'
+
+    KnowledgeQueryRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        topK:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 5
+        documentIds:
+          type: [array, 'null']
+          items:
+            type: string
+            format: uuid
+
+    RagCitationDto:
+      type: object
+      properties:
+        chunkId:
+          type: string
+        documentId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        chunkIndex:
+          type: [integer, 'null']
+        excerpt:
+          type: string
+        score:
+          type: [number, 'null']
+
+    KnowledgeQueryResponse:
+      type: object
+      required: [answer, grounded, citations, provider, model, simulated]
+      properties:
+        answer:
+          type: string
+        grounded:
+          type: boolean
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/RagCitationDto'
+        provider:
+          type: string
+        model:
+          type: string
+        simulated:
+          type: boolean
+
+    CreateMemoryRequest:
+      type: object
+      required: [category, content, consentGranted]
+      properties:
+        category:
+          type: string
+          minLength: 1
+          maxLength: 40
+        content:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        consentGranted:
+          type: boolean
+
+    MemoryItemDto:
+      type: object
+      required: [id, category, content, consentGranted, consentedAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        category:
+          type: string
+        content:
+          type: string
+        consentGranted:
+          type: boolean
+        consentedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    MemoryListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemoryItemDto'
+
+    VisionAnalyzeRequest:
+      type: object
+      required: [mode, imageBase64, mimeType]
+      properties:
+        mode:
+          type: string
+          enum: [ocr, explain, solve, describe, summarize]
+        prompt:
+          type: [string, 'null']
+          maxLength: 1000
+        imageBase64:
+          type: string
+        mimeType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+
+    VisionAnalysisDto:
+      type: object
+      required: [id, mode, mimeType, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        mode:
+          type: string
+        prompt:
+          type: [string, 'null']
+        mimeType:
+          type: string
+        extractedText:
+          type: [string, 'null']
+        summary:
+          type: [string, 'null']
+        provider:
+          type: [string, 'null']
+        model:
+          type: [string, 'null']
+        simulated:
+          type: [boolean, 'null']
+        latencyMs:
+          type: [integer, 'null']
+        createdAt:
+          type: string
+          format: date-time
+
+    VisionHistoryResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisionAnalysisDto'
+
+    TutorMessageDto:
+      type: object
+      required: [role, content, timestamp]
+      properties:
+        role:
+          type: string
+        content:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    TutorSessionDto:
+      type: object
+      required: [id, topic, level, messages, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        topic:
+          type: string
+        level:
+          type: string
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/TutorMessageDto'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TutorSessionListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TutorSessionDto'
+
+    TutorAskRequest:
+      type: object
+      required: [topic, question]
+      properties:
+        sessionId:
+          type: [string, 'null']
+          format: uuid
+        topic:
+          type: string
+          minLength: 1
+          maxLength: 200
+        question:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        level:
+          type: [string, 'null']
+          enum: [beginner, intermediate, advanced, null]
+        useRag:
+          type: [boolean, 'null']
+          default: true
+
+    TutorAskResponse:
+      type: object
+      required: [session, reply, keyConcepts, followUpQuestions, citations, provider, model, simulated]
+      properties:
+        session:
+          $ref: '#/components/schemas/TutorSessionDto'
+        reply:
+          type: string
+        keyConcepts:
+          type: array
+          items:
+            type: string
+        followUpQuestions:
+          type: array
+          items:
+            type: string
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/RagCitationDto'
+        provider:
+          type: string
+        model:
+          type: string
+        simulated:
+          type: boolean
+
+    GenerateQuizRequest:
+      type: object
+      required: [topic]
+      properties:
+        topic:
+          type: string
+          minLength: 1
+          maxLength: 200
+        difficulty:
+          type: [string, 'null']
+          enum: [easy, medium, hard, null]
+        questionCount:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 20
+        sourceText:
+          type: [string, 'null']
+          maxLength: 20000
+        useRag:
+          type: [boolean, 'null']
+          default: true
+
+    QuizQuestionDto:
+      type: object
+      required: [index, question, options]
+      properties:
+        index:
+          type: integer
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+
+    QuizDto:
+      type: object
+      required: [id, title, topic, difficulty, questions, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        topic:
+          type: string
+        difficulty:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuizQuestionDto'
+        createdAt:
+          type: string
+          format: date-time
+
+    QuizListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuizDto'
+
+    SubmitQuizRequest:
+      type: object
+      required: [answers]
+      properties:
+        answers:
+          type: array
+          items:
+            type: integer
+
+    QuizQuestionResultDto:
+      type: object
+      required: [index, question, selectedIndex, correctIndex, correct, explanation]
+      properties:
+        index:
+          type: integer
+        question:
+          type: string
+        selectedIndex:
+          type: integer
+        correctIndex:
+          type: integer
+        correct:
+          type: boolean
+        explanation:
+          type: string
+
+    QuizAttemptDto:
+      type: object
+      required: [id, quizId, score, totalQuestions, accuracyPct, results, submittedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        quizId:
+          type: string
+          format: uuid
+        score:
+          type: integer
+        totalQuestions:
+          type: integer
+        accuracyPct:
+          type: number
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuizQuestionResultDto'
+        submittedAt:
+          type: string
+          format: date-time
+
+    GenerateFlashcardDeckRequest:
+      type: object
+      required: [topic]
+      properties:
+        topic:
+          type: string
+          minLength: 1
+          maxLength: 200
+        cardCount:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 30
+        sourceText:
+          type: [string, 'null']
+          maxLength: 20000
+        useRag:
+          type: [boolean, 'null']
+          default: true
+
+    FlashcardDto:
+      type: object
+      required: [id, deckId, front, back, reviewCount, easeFactor, intervalDays, nextReviewAt, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        deckId:
+          type: string
+          format: uuid
+        front:
+          type: string
+        back:
+          type: string
+        hint:
+          type: [string, 'null']
+        reviewCount:
+          type: integer
+        easeFactor:
+          type: number
+        intervalDays:
+          type: integer
+        nextReviewAt:
+          type: string
+          format: date-time
+        lastReviewedAt:
+          type: [string, 'null']
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    FlashcardDeckDto:
+      type: object
+      required: [id, title, topic, cards, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        topic:
+          type: string
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/FlashcardDto'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    FlashcardDeckListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FlashcardDeckDto'
+
+    ReviewFlashcardRequest:
+      type: object
+      required: [quality]
+      properties:
+        quality:
+          type: integer
+          minimum: 1
+          maximum: 5
+
+    LearningAnalyticsDto:
+      type: object
+      required:
+        - totalDocuments
+        - totalIndexedChunks
+        - totalMemoryItems
+        - totalQuizzes
+        - totalQuizAttempts
+        - averageQuizScorePct
+        - totalFlashcardDecks
+        - totalFlashcards
+        - totalFlashcardReviews
+        - totalTutorSessions
+        - totalPomodoroSessions
+        - completedPomodoroSessions
+        - totalFocusMinutes
+      properties:
+        totalDocuments:
+          type: integer
+        totalIndexedChunks:
+          type: integer
+        totalMemoryItems:
+          type: integer
+        totalQuizzes:
+          type: integer
+        totalQuizAttempts:
+          type: integer
+        averageQuizScorePct:
+          type: number
+        totalFlashcardDecks:
+          type: integer
+        totalFlashcards:
+          type: integer
+        totalFlashcardReviews:
+          type: integer
+        totalTutorSessions:
+          type: integer
+        totalPomodoroSessions:
+          type: integer
+        completedPomodoroSessions:
           type: integer
         totalFocusMinutes:
           type: number

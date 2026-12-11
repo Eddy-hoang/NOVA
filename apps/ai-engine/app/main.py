@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 
-from app.api.v1 import health, orchestrator, speech
+from app.api.v1 import health, learning, orchestrator, rag, speech, vision
 from app.core.config import get_settings
 from app.core.exceptions import problem_response, register_exception_handlers
 from app.core.logging import configure_logging, request_id_ctx
@@ -29,17 +29,24 @@ class _MaxBodySizeMiddleware:
             await self.app(scope, receive, send)
             return
 
+        path = scope.get("path", "")
+        effective_limit = (
+            max(self.max_body_bytes, 8_388_608)
+            if path.startswith("/internal/v1/vision/")
+            else self.max_body_bytes
+        )
+
         headers = dict(scope.get("headers") or [])
         raw_cl = headers.get(b"content-length")
         if raw_cl is not None:
             try:
-                if int(raw_cl.decode("ascii")) > self.max_body_bytes:
+                if int(raw_cl.decode("ascii")) > effective_limit:
                     resp = problem_response(
                         status_code=413,
                         problem_type="payload-too-large",
                         title="Request Body Too Large",
-                        detail=f"Request body exceeds limit of {self.max_body_bytes} bytes.",
-                        instance=scope.get("path", ""),
+                        detail=f"Request body exceeds limit of {effective_limit} bytes.",
+                        instance=path,
                         error_code="AUDIO_BODY_TOO_LARGE",
                     )
                     await resp(scope, receive, send)
@@ -49,7 +56,7 @@ class _MaxBodySizeMiddleware:
             await self.app(scope, receive, send)
             return
 
-        # Chunked / missing Content-Length: read bounded chunks up to max_body_bytes before invoking FastAPI
+        # Chunked / missing Content-Length: read bounded chunks up to effective_limit before invoking FastAPI
         chunks: list[dict] = []
         bytes_seen = 0
         while True:
@@ -61,13 +68,13 @@ class _MaxBodySizeMiddleware:
             if msg_type == "http.request":
                 body_part = message.get("body", b"")
                 bytes_seen += len(body_part)
-                if bytes_seen > self.max_body_bytes:
+                if bytes_seen > effective_limit:
                     resp = problem_response(
                         status_code=413,
                         problem_type="payload-too-large",
                         title="Request Body Too Large",
-                        detail=f"Streaming request body exceeds limit of {self.max_body_bytes} bytes.",
-                        instance=scope.get("path", ""),
+                        detail=f"Streaming request body exceeds limit of {effective_limit} bytes.",
+                        instance=path,
                         error_code="AUDIO_BODY_TOO_LARGE",
                     )
                     await resp(scope, receive, send)
@@ -152,6 +159,9 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/internal/v1")
     app.include_router(speech.router, prefix="/internal/v1")
     app.include_router(orchestrator.router, prefix="/internal/v1")
+    app.include_router(rag.router, prefix="/internal/v1")
+    app.include_router(vision.router, prefix="/internal/v1")
+    app.include_router(learning.router, prefix="/internal/v1")
     return app
 
 

@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.util.UUID;
 import org.slf4j.MDC;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -97,8 +98,85 @@ public class AiEngineClient {
                 AiEngineDtos.TtsResponse.class);
     }
 
+    // ==================== Phase 8: Knowledge / RAG ====================
+
+    public AiEngineDtos.RagIndexResponse indexDocument(AiEngineDtos.RagIndexRequest request) {
+        return postInternal(
+                llmClient,
+                "/internal/v1/rag/index",
+                request,
+                AiEngineDtos.RagIndexResponse.class);
+    }
+
+    public AiEngineDtos.RagDeleteResponse deleteDocument(UUID tenantId, UUID documentId) {
+        return exchangeInternal(
+                llmClient,
+                HttpMethod.DELETE,
+                "/internal/v1/rag/documents/{documentId}?tenantId={tenantId}",
+                new Object[] {documentId, tenantId},
+                null,
+                AiEngineDtos.RagDeleteResponse.class);
+    }
+
+    public AiEngineDtos.RagQueryResponse queryKnowledge(AiEngineDtos.RagQueryRequest request) {
+        return postInternal(
+                llmClient,
+                "/internal/v1/rag/query",
+                request,
+                AiEngineDtos.RagQueryResponse.class);
+    }
+
+    // ==================== Phase 8: Vision / OCR ====================
+
+    public AiEngineDtos.VisionAnalyzeResponse analyzeImage(
+            AiEngineDtos.VisionAnalyzeRequest request) {
+        return postInternal(
+                llmClient,
+                "/internal/v1/vision/analyze",
+                request,
+                AiEngineDtos.VisionAnalyzeResponse.class);
+    }
+
+    // ==================== Phase 8: Learning (Tutor / Quiz / Flashcards) ====================
+
+    public AiEngineDtos.TutorResponse askTutor(AiEngineDtos.TutorRequest request) {
+        return postInternal(
+                llmClient,
+                "/internal/v1/learning/tutor",
+                request,
+                AiEngineDtos.TutorResponse.class);
+    }
+
+    public AiEngineDtos.QuizGenerateResponse generateQuiz(
+            AiEngineDtos.QuizGenerateRequest request) {
+        return postInternal(
+                llmClient,
+                "/internal/v1/learning/quiz/generate",
+                request,
+                AiEngineDtos.QuizGenerateResponse.class);
+    }
+
+    public AiEngineDtos.FlashcardsGenerateResponse generateFlashcards(
+            AiEngineDtos.FlashcardsGenerateRequest request) {
+        return postInternal(
+                llmClient,
+                "/internal/v1/learning/flashcards/generate",
+                request,
+                AiEngineDtos.FlashcardsGenerateResponse.class);
+    }
+
     private <T> T postInternal(
             RestClient client, String path, Object body, Class<T> responseType) {
+        return exchangeInternal(client, HttpMethod.POST, path, new Object[0], body, responseType);
+    }
+
+    private <T> T exchangeInternal(
+            RestClient client,
+            HttpMethod method,
+            String path,
+            Object[] uriVariables,
+            Object body,
+            Class<T> responseType) {
         if (!props.isEnabled()) {
             throw new ApiException(
                     HttpStatus.SERVICE_UNAVAILABLE,
@@ -126,16 +204,16 @@ public class AiEngineClient {
         }
 
         try {
-            T response =
-                    client.post()
-                            .uri(path)
-                            .contentType(MediaType.APPLICATION_JSON)
+            RestClient.RequestBodySpec spec =
+                    client.method(method)
+                            .uri(path, uriVariables)
                             .accept(MediaType.APPLICATION_JSON, MediaType.APPLICATION_PROBLEM_JSON)
                             .header("X-Internal-Auth", "Bearer " + token)
-                            .header("X-Request-Id", requestId)
-                            .body(body)
-                            .retrieve()
-                            .body(responseType);
+                            .header("X-Request-Id", requestId);
+            if (body != null) {
+                spec = spec.contentType(MediaType.APPLICATION_JSON).body(body);
+            }
+            T response = spec.retrieve().body(responseType);
             if (response == null) {
                 throw new ApiException(
                         HttpStatus.BAD_GATEWAY,

@@ -26,6 +26,7 @@ tags:
   - name: Orchestrator
   - name: RAG
   - name: Vision
+  - name: Learning
 
 security:
   - internalServiceAuth: []
@@ -150,11 +151,11 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
 
-  /rag/documents:
+  /rag/index:
     post:
       tags: [RAG]
-      operationId: ingestRagDocument
-      summary: Parse, chunk, and embed a learning document into PostgreSQL schema ai
+      operationId: indexRagDocument
+      summary: Chunk, embed, and index a learning document into tenant-isolated schema ai
       parameters:
         - $ref: '#/components/parameters/RequestIdHeader'
         - $ref: '#/components/parameters/IdempotencyKeyHeader'
@@ -163,41 +164,43 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/RagIngestRequest'
+              $ref: '#/components/schemas/RagIndexRequest'
       responses:
         '200':
           description: Document indexed into schema ai
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RagIngestResponse'
+                $ref: '#/components/schemas/RagIndexResponse'
         '400':
           $ref: '#/components/responses/BadRequestProblem'
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
 
-  /rag/documents/{externalDocumentId}:
+  /rag/documents/{documentId}:
     delete:
       tags: [RAG]
       operationId: deleteRagDocument
-      summary: Propagate document deletion from schema core to schema ai
+      summary: Delete all indexed chunks for a document within the given tenant
       parameters:
-        - name: externalDocumentId
+        - name: documentId
           in: path
           required: true
           schema:
             type: string
-            format: uuid
         - name: tenantId
           in: query
           required: true
           schema:
             type: string
-            format: uuid
         - $ref: '#/components/parameters/RequestIdHeader'
       responses:
-        '204':
-          description: Vectors deleted from schema ai
+        '200':
+          description: Chunks deleted from schema ai
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RagDeleteResponse'
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
 
@@ -205,7 +208,7 @@ paths:
     post:
       tags: [RAG]
       operationId: queryRagChunks
-      summary: Retrieve top-k semantic chunks for a tenant-scoped query
+      summary: Retrieve top-k semantic chunks and grounded answer for a tenant-scoped query
       parameters:
         - $ref: '#/components/parameters/RequestIdHeader'
       requestBody:
@@ -216,11 +219,13 @@ paths:
               $ref: '#/components/schemas/RagQueryRequest'
       responses:
         '200':
-          description: Retrieved citations
+          description: Grounded RAG answer with citations
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/RagQueryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
 
@@ -228,7 +233,7 @@ paths:
     post:
       tags: [Vision]
       operationId: analyzeVisionImage
-      summary: Run OCR or visual question answering on an uploaded/captured frame
+      summary: Run OCR, study assist, or description on a validated JPEG/PNG/WEBP image (max 4 MB)
       parameters:
         - $ref: '#/components/parameters/RequestIdHeader'
       requestBody:
@@ -248,6 +253,87 @@ paths:
           $ref: '#/components/responses/BadRequestProblem'
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
+        '422':
+          $ref: '#/components/responses/BadRequestProblem'
+
+  /learning/tutor:
+    post:
+      tags: [Learning]
+      operationId: runLearningTutor
+      summary: Interactive AI Tutor response with optional tenant-scoped RAG grounding
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TutorRequest'
+      responses:
+        '200':
+          description: AI Tutor explanation and follow-up suggestions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TutorResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
+  /learning/quiz/generate:
+    post:
+      tags: [Learning]
+      operationId: generateLearningQuiz
+      summary: Generate strictly schema-validated multiple-choice quiz questions
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuizGenerateRequest'
+      responses:
+        '200':
+          description: Generated quiz
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizGenerateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '422':
+          $ref: '#/components/responses/BadRequestProblem'
+
+  /learning/flashcards/generate:
+    post:
+      tags: [Learning]
+      operationId: generateLearningFlashcards
+      summary: Generate strictly schema-validated study flashcards
+      parameters:
+        - $ref: '#/components/parameters/RequestIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FlashcardGenerateRequest'
+      responses:
+        '200':
+          description: Generated flashcard deck
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlashcardGenerateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '422':
+          $ref: '#/components/responses/BadRequestProblem'
 
 components:
   securitySchemes:
@@ -586,93 +672,303 @@ components:
         latencyMs:
           type: integer
 
-    RagIngestRequest:
+    RagIndexRequest:
       type: object
-      required: [externalDocumentId, tenantId, title, contentText]
+      required: [tenantId, documentId, title, content]
       properties:
-        externalDocumentId:
-          type: string
-          format: uuid
         tenantId:
           type: string
-          format: uuid
+        documentId:
+          type: string
         title:
           type: string
-        contentText:
+        content:
           type: string
+        metadata:
+          type: object
+          additionalProperties: true
 
-    RagIngestResponse:
+    RagIndexResponse:
       type: object
-      required: [externalDocumentId, chunkCount, embeddingModel]
+      required: [documentId, tenantId, chunkCount, embeddingModel, embeddingDim, storage]
       properties:
-        externalDocumentId:
+        documentId:
           type: string
-          format: uuid
+        tenantId:
+          type: string
         chunkCount:
           type: integer
         embeddingModel:
           type: string
+        embeddingDim:
+          type: integer
+        storage:
+          type: string
+          enum: [pgvector, memory]
+
+    RagDeleteResponse:
+      type: object
+      required: [documentId, deletedChunks]
+      properties:
+        documentId:
+          type: string
+        deletedChunks:
+          type: integer
 
     RagQueryRequest:
       type: object
-      required: [tenantId, query, topK]
+      required: [tenantId, query]
       properties:
         tenantId:
           type: string
-          format: uuid
         query:
           type: string
         topK:
           type: integer
           minimum: 1
-          maximum: 20
+          maximum: 10
           default: 5
+        documentIds:
+          type: ['array', 'null']
+          items:
+            type: string
 
     RagCitation:
       type: object
-      required: [externalDocumentId, title, chunkIndex, score, snippet]
+      required: [chunkId, documentId, title, chunkIndex, excerpt, score]
       properties:
-        externalDocumentId:
+        chunkId:
           type: string
-          format: uuid
+        documentId:
+          type: string
         title:
           type: string
         chunkIndex:
           type: integer
+        excerpt:
+          type: string
         score:
           type: number
-        snippet:
-          type: string
 
     RagQueryResponse:
       type: object
-      required: [citations]
+      required: [answer, grounded, citations, provider, model, simulated]
       properties:
+        answer:
+          type: string
+        grounded:
+          type: boolean
         citations:
           type: array
           items:
             $ref: '#/components/schemas/RagCitation'
+        provider:
+          type: string
+        model:
+          type: string
+        simulated:
+          type: boolean
 
     VisionAnalyzeRequest:
       type: object
-      required: [tenantId, imageBase64, mode]
+      required: [tenantId, mode, imageBase64, mimeType]
       properties:
         tenantId:
           type: string
-          format: uuid
-        imageBase64:
-          type: string
         mode:
           type: string
-          enum: [OCR, VQA]
+          enum: [OCR, STUDY_ASSIST, DESCRIBE]
         prompt:
+          type: ['string', 'null']
+        imageBase64:
           type: string
+        mimeType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
 
     VisionAnalyzeResponse:
       type: object
-      required: [extractedText, summary]
+      required: [mode, extractedText, summary, provider, model, simulated, latencyMs]
       properties:
+        mode:
+          type: string
         extractedText:
           type: string
         summary:
           type: string
+        provider:
+          type: string
+        model:
+          type: string
+        simulated:
+          type: boolean
+        latencyMs:
+          type: integer
+
+    TutorHistoryItem:
+      type: object
+      required: [role, content]
+      properties:
+        role:
+          type: string
+        content:
+          type: string
+
+    TutorRequest:
+      type: object
+      required: [tenantId, topic, question]
+      properties:
+        tenantId:
+          type: string
+        topic:
+          type: string
+        question:
+          type: string
+        level:
+          type: string
+          enum: [BEGINNER, INTERMEDIATE, ADVANCED]
+          default: INTERMEDIATE
+        useRag:
+          type: boolean
+          default: true
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/TutorHistoryItem'
+
+    TutorResponse:
+      type: object
+      required: [reply, keyConcepts, followUpQuestions, citations, provider, model, simulated]
+      properties:
+        reply:
+          type: string
+        keyConcepts:
+          type: array
+          items:
+            type: string
+        followUpQuestions:
+          type: array
+          items:
+            type: string
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/RagCitation'
+        provider:
+          type: string
+        model:
+          type: string
+        simulated:
+          type: boolean
+
+    QuizQuestion:
+      type: object
+      required: [question, options, correctIndex, explanation]
+      properties:
+        question:
+          type: string
+        options:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items:
+            type: string
+        correctIndex:
+          type: integer
+          minimum: 0
+          maximum: 3
+        explanation:
+          type: string
+
+    QuizGenerateRequest:
+      type: object
+      required: [tenantId, topic]
+      properties:
+        tenantId:
+          type: string
+        topic:
+          type: string
+        difficulty:
+          type: string
+          enum: [EASY, MEDIUM, HARD]
+          default: MEDIUM
+        questionCount:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 5
+        sourceText:
+          type: ['string', 'null']
+        useRag:
+          type: boolean
+          default: true
+
+    QuizGenerateResponse:
+      type: object
+      required: [title, topic, difficulty, questions, provider, model, simulated]
+      properties:
+        title:
+          type: string
+        topic:
+          type: string
+        difficulty:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuizQuestion'
+        provider:
+          type: string
+        model:
+          type: string
+        simulated:
+          type: boolean
+
+    Flashcard:
+      type: object
+      required: [front, back]
+      properties:
+        front:
+          type: string
+        back:
+          type: string
+        hint:
+          type: ['string', 'null']
+
+    FlashcardGenerateRequest:
+      type: object
+      required: [tenantId, topic]
+      properties:
+        tenantId:
+          type: string
+        topic:
+          type: string
+        cardCount:
+          type: integer
+          minimum: 1
+          maximum: 15
+          default: 5
+        sourceText:
+          type: ['string', 'null']
+        useRag:
+          type: boolean
+          default: true
+
+    FlashcardGenerateResponse:
+      type: object
+      required: [deckTitle, topic, cards, provider, model, simulated]
+      properties:
+        deckTitle:
+          type: string
+        topic:
+          type: string
+        cards:
+          type: array
+          items:
+            $ref: '#/components/schemas/Flashcard'
+        provider:
+          type: string
+        model:
+          type: string
+        simulated:
+          type: boolean

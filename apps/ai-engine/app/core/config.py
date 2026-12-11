@@ -76,6 +76,27 @@ class Settings(BaseSettings):
     ai_max_history_messages: int = Field(default=12, ge=1, le=50)
     ai_max_tool_calls_per_turn: int = Field(default=3, ge=1, le=10)
 
+    # Phase 8: tenant-isolated RAG (schema `ai`), Vision/OCR, AI Tutor / Quiz / Flashcards.
+    # AI_DATABASE_URL must use the runtime role nova_ai_app (never a superuser).
+    # Empty => deterministic in-memory tenant-isolated vector store.
+    ai_database_url: str = Field(default="")
+    ai_rag_allow_memory_fallback: bool = Field(default=True)
+    embedding_provider: str = Field(default="")  # "" / "hash" (offline, 64-dim) | "gemini"
+    gemini_embedding_model: str = Field(default="gemini-embedding-001")
+    vision_provider: str = Field(default="")  # "" => follows LLM provider (mock | gemini)
+    gemini_vision_model: str = Field(default="")  # "" => gemini_model
+    rag_chunk_max_chars: int = Field(default=800, ge=100, le=4000)
+    rag_chunk_overlap_chars: int = Field(default=120, ge=0, le=1000)
+    rag_min_score: float = Field(default=0.12, ge=0.0, le=1.0)
+    ai_max_image_bytes: int = Field(default=4_194_304, ge=1024)
+
+    def effective_vision_provider(self) -> str:
+        explicit = self.vision_provider.strip().lower()
+        return explicit or self.effective_llm_provider()
+
+    def effective_embedding_provider(self) -> str:
+        return self.embedding_provider.strip().lower() or "hash"
+
     def effective_llm_provider(self) -> str:
         explicit = self.llm_provider.strip().lower()
         if explicit:

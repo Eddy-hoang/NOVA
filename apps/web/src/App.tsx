@@ -8,7 +8,9 @@ import { RealtimeProvider } from "@/lib/ws";
 import { ChatPage } from "@/pages/ChatPage";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { IotPage } from "@/pages/IotPage";
+import { KnowledgePage } from "@/pages/KnowledgePage";
 import { LandingPage } from "@/pages/LandingPage";
+import { LearningHubPage } from "@/pages/LearningHubPage";
 import { LoginPage } from "@/pages/LoginPage";
 import { RegisterPage } from "@/pages/RegisterPage";
 import { RemindersPage } from "@/pages/RemindersPage";
@@ -52,6 +54,8 @@ export function AppRoutes() {
         <Route path="automations" element={<SmartHubPage />} />
         <Route path="reminders" element={<RemindersPage />} />
         <Route path="study" element={<StudyPage />} />
+        <Route path="knowledge" element={<KnowledgePage />} />
+        <Route path="learning" element={<LearningHubPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

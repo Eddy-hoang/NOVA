@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   BellRing,
+  BookOpen,
   Bot,
   Cpu,
+  GraduationCap,
   Home,
   Timer,
   LayoutDashboard,
@@ -32,6 +34,8 @@ const NAV_ITEMS = [
   { to: "/app/smart-home", label: "Smart Home Hub", icon: Home, end: false },
   { to: "/app/reminders", label: "Reminders", icon: BellRing, end: false },
   { to: "/app/study", label: "Study Timer", icon: Timer, end: false },
+  { to: "/app/knowledge", label: "Knowledge & Vision", icon: BookOpen, end: false },
+  { to: "/app/learning", label: "AI Learning", icon: GraduationCap, end: false },
   { to: "/app/settings", label: "Settings", icon: Settings, end: false },
 ] as const;
 
@@ -107,12 +111,6 @@ export function AppLayout() {
               Upcoming Modules
             </p>
             <div className="mt-2 space-y-1 px-3 text-xs text-muted-foreground">
-              <div className="flex items-center justify-between py-1">
-                <span>RAG &amp; Memory</span>
-                <Badge variant="outline" className="text-[10px]">
-                  Phase 8
-                </Badge>
-              </div>
               <div className="flex items-center justify-between py-1">
                 <span>3D Digital Twin</span>
                 <Badge variant="outline" className="text-[10px]">

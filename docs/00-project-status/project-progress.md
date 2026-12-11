@@ -1,7 +1,7 @@
 # Project Progress Tracker — NOVA AIoT
 
 > **Cập nhật lần cuối:** 2026-12-11  
-> **Pha hiện tại:** **Phase 8 — IN_PROGRESS (Backend + AI Engine Integration Verified; Web UI Pending)** *(Java Testcontainers `12/12` với Flyway `V5`, AI Engine `28 passed / 3 skipped`, OpenAPI `public`+`internal` `OK`)* | **Phase 7 — DONE** | **Phase 6 — IMPLEMENTED / BLOCKED** *(chưa cài Flutter & Android SDK)* | **Phase 5 — DONE** | **Phase 4 — Partially Complete / In Progress** *(Awaiting Flash Authorization)*
+> **Pha hiện tại:** **Phase 8 — DONE (Backend + AI Engine + Web Integration Verified; Voice Phase B BLOCKED on P4-06)** *(Java `12/12`, AI Engine `28 passed`, Web Vitest `28/28`, OpenAPI `OK`)* | **Phase 7 — DONE** | **Phase 6 — IMPLEMENTED / BLOCKED** *(chưa cài Flutter & Android SDK)* | **Phase 5 — DONE** | **Phase 4 — Partially Complete / In Progress** *(Awaiting Flash Authorization)*
 
 ---
 
@@ -18,7 +18,7 @@
 | **Phase 5** | Web Application (React + Vite + TS) | **DONE (Compile/Test/Build Verified)** | 100% | **Web Dashboard Gate *(Passed — 2026-12-11: `9/9` Java Testcontainers + CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)*** |
 | **Phase 6** | Mobile Application (Flutter + Riverpod) | **IMPLEMENTED / BLOCKED** *(Flutter & Android SDK not installed on workstation — 35 files, 26 Dart files verified via static import check; `flutter test` & APK build pending SDK)* | ~80% *(Source & Tests Implemented)* | **Mobile MVP Gate *(Blocked on Flutter & Android SDK for `flutter analyze` / `flutter test` / APK build)*** |
 | **Phase 7** | AIoT Smart Hub & Automation Rules | **DONE (Backend + Web Integration Verified)** *(Telemetry Charts, MQTT/TLS activation, live Docker E2E & node IoT vật lý chưa thực hiện)* | 100% *(Phạm vi Phase 7 đã triển khai: Rooms/Scenes/Automations/Reminders/Pomodoro)* | **Smart Hub Integration Gate *(Passed — 2026-12-11: Java `11/11`, Vitest `23/23`, firmware-node `7/7`, OpenAPI `OK`)*; Live E2E & Physical IoT *(Not Run)*** |
-| **Phase 8** | Learning, RAG, Vision, Memory & Voice Phase B | **IN_PROGRESS (Backend + AI Engine Integration Verified; Web UI Pending)** | ~70% | **Advanced AI Backend/AI Gate *(Passed — 2026-12-11: Java `12/12`, Python `28 passed`, OpenAPI `OK`)*; Web UI *(Pending)*; Voice Phase B *(Blocked on P4-06)*** |
+| **Phase 8** | Learning, RAG, Vision, Memory & Voice Phase B | **DONE (Backend + AI Engine + Web Integration Verified; Voice Phase B BLOCKED on P4-06)** | 100% *(Phạm vi Phase 8 phần mềm; Voice Phase B chờ P4-06)* | **Advanced AI Gate *(Passed — 2026-12-11: Java `12/12`, Python `28 passed`, Web `28/28`, OpenAPI `OK`)*; Voice Phase B *(Blocked on P4-06)*** |
 | **Phase 9** | Digital Twin 3D, Enclosure & Product Finalization | Not Started | 0% | Final Defense Gate |
 
 ---
@@ -70,5 +70,6 @@
 - **2026-12-11 (Phase 8 — IN_PROGRESS, Backend + AI Engine Integration Verified — RAG, Consented Memory, Vision/OCR & AI Learning):**
   - **Python AI Engine (`apps/ai-engine`):** Triển khai 7 endpoint `/internal/v1/{rag,vision,learning}/*` (cách ly `tenantId`, phòng thủ prompt injection, kiểm tra magic-byte/4 MB ảnh, Tutor/Quiz strict Pydantic validation/Flashcards) cùng Alembic migration `0001_phase8_ai_rag_chunks.py` cho schema `ai` (`ai.document_chunks` `vector(64)`). Kết quả: **`28 passed, 3 skipped, 0 failed`** và `internal-ai-api.v1.yaml` **`OK`**.
   - **Java Backend (`apps/backend`):** Triển khai Flyway `V5__phase8_knowledge_memory_learning.sql` (schema `core`), `KnowledgeController`, `MemoryController` (ép buộc `consentGranted=true`), `VisionController`, `LearningPhase8Controller` (Tutor, Quizzes + server grading, Flashcards SM-2, Learning Analytics), mở rộng `AiEngineClient` & `public-api.v1.yaml`. Kết quả: Java Testcontainers **`12 run, 0 failures, 0 errors, 0 skipped`** (`BUILD SUCCESS`) và `public-api.v1.yaml` **`OK`**.
-  - **Còn lại ở Phase 8:** Triển khai giao diện Web Phase 8 (`apps/web`) + Vitest (`P8-04`); Voice Phase B (`P8-03`) giữ `BLOCKED` do chờ benchmark vật lý `P4-06`.
+  - **Web UI (`apps/web`):** Bổ sung `learningApi.ts`, `/app/knowledge` (`KnowledgePage`: RAG Q&A kèm trích dẫn, Consented Memory + checkbox đồng thuận, Vision/OCR upload), và `/app/learning` (`LearningHubPage`: Analytics số liệu DB thật, AI Tutor, Quiz chấm điểm server, Flashcards SM-2). Kết quả: `tsc --noEmit` **`0` errors**, Vitest **`28/28`**, Vite bundle **`497.30 kB`**.
+  - **Giữ trung thực:** Voice Phase B (`P8-03`) giữ `BLOCKED` do chờ benchmark vật lý `P4-06`.
   - Chi tiết: [phase-8-completion-report.md](./phase-8-completion-report.md).

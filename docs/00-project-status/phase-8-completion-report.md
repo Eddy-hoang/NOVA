@@ -1,9 +1,9 @@
 # Phase 8 Progress & Backend/AI Engine Completion Report — RAG, Consented Memory, Vision/OCR & AI Learning
 
 > **Ngày:** 2026-12-11  
-> **Trạng thái:** **IN_PROGRESS (Backend + AI Engine Integration Verified; Web UI Pending)** — chỉ báo cáo kết quả đã quan sát trực tiếp từ công cụ.  
-> **Phạm vi đã xác minh:** Java Backend (`V5` schema `core` + Knowledge/RAG, Consented Memory, Vision/OCR, AI Tutor, Quizzes, Flashcards, Learning Analytics), Python AI Engine (schema `ai` Alembic `ai.document_chunks` `pgvector` + in-memory fallback, strict tenant isolation, prompt-injection defense, Vision/OCR magic-byte & size guards, Tutor/Quiz/Flashcards), và OpenAPI 3.1 (`public-api.v1.yaml` + `internal-ai-api.v1.yaml`).  
-> **Chưa hoàn thành trong Phase 8:** Giao diện Web Phase 8 (`apps/web/` cho Knowledge/RAG, Memory, Vision/OCR, AI Tutor, Quiz/Flashcards, Analytics), chạy `alembic upgrade head` trực tiếp trên PostgreSQL (cần cài optional extra `db`: `alembic`, `sqlalchemy`, `psycopg[binary]`), và Voice Phase B (`P8-03`, đang `BLOCKED` bởi benchmark vật lý `P4-06`).
+> **Trạng thái:** **DONE (Backend + AI Engine + Web Integration Verified; Voice Phase B `P8-03` BLOCKED on `P4-06`)** — chỉ báo cáo kết quả đã quan sát trực tiếp từ công cụ.  
+> **Phạm vi đã xác minh:** Java Backend (`V5` schema `core` + Knowledge/RAG, Consented Memory, Vision/OCR, AI Tutor, Quizzes, Flashcards, Learning Analytics), Python AI Engine (schema `ai` Alembic `ai.document_chunks` `pgvector` + in-memory fallback, strict tenant isolation, prompt-injection defense, Vision/OCR magic-byte & size guards, Tutor/Quiz/Flashcards), OpenAPI 3.1 (`public-api.v1.yaml` + `internal-ai-api.v1.yaml`), và Web UI Phase 8 (`apps/web/`).  
+> **Giới hạn ghi nhận trung thực:** Chưa chạy `alembic upgrade head` trực tiếp trên PostgreSQL (cần cài optional extra `db`: `alembic`, `sqlalchemy`, `psycopg[binary]`), và Voice Phase B (`P8-03`) giữ trạng thái `BLOCKED` do phụ thuộc benchmark âm thanh vật lý `P4-06`.
 
 ---
 
@@ -25,7 +25,7 @@ Ranh giới **Option B** tiếp tục được bảo toàn tuyệt đối:
 | Python Vision/OCR & Learning | [apps/ai-engine/app/vision/service.py](../../apps/ai-engine/app/vision/service.py), [apps/ai-engine/app/learning/service.py](../../apps/ai-engine/app/learning/service.py) | `HOST_TEST_VERIFIED` |
 | Alembic `ai.document_chunks` | [0001_phase8_ai_rag_chunks.py](../../apps/ai-engine/alembic/versions/0001_phase8_ai_rag_chunks.py) | `IMPLEMENTED` (`py_compile OK`) |
 | OpenAPI 3.1 Contracts | [public-api.v1.yaml](../../packages/api-contracts/public-api.v1.yaml), [internal-ai-api.v1.yaml](../../packages/api-contracts/internal-ai-api.v1.yaml) | Validator `OK` |
-| Web UI Phase 8 (`apps/web`) | Chưa triển khai | `TODO` |
+| Web UI Phase 8 (`apps/web`) | [learningApi.ts](../../apps/web/src/api/learningApi.ts), [KnowledgePage.tsx](../../apps/web/src/pages/KnowledgePage.tsx), [LearningHubPage.tsx](../../apps/web/src/pages/LearningHubPage.tsx) | `HOST_TEST_VERIFIED` |
 
 ---
 
@@ -38,6 +38,8 @@ Ranh giới **Option B** tiếp tục được bảo toàn tuyệt đối:
 | OpenAPI 3.1 Public | `openapi-spec-validator public-api.v1.yaml` | **OK** (`Exit 0`) |
 | OpenAPI 3.1 Internal | `openapi-spec-validator internal-ai-api.v1.yaml` | **OK** (`Exit 0`) |
 | Alembic Syntax Check | `py_compile alembic/env.py` & revision `0001` | **OK** (`Exit 0`; `alembic upgrade head` trực tiếp chưa chạy do optional extra `db` chưa cài trong `.venv`) |
+| Web Phase 8 Typecheck & Build | `npm run typecheck` & `npm run build` (`apps/web`) | **`0` errors**, Vite `1678` modules, JS **497.30 kB** (`141.46 kB` gzip) |
+| Web Phase 8 Tests | `npm test` (`vitest run`) | **6 files, 28/28 passed** (gồm 5 test mới trong [phase8-learning.test.tsx](../../apps/web/src/__tests__/phase8-learning.test.tsx)) |
 
 ---
 

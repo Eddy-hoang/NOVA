@@ -1,8 +1,8 @@
 # NOVA AIoT — Project Progress Pointer
 
 > **Cập nhật lần cuối:** 2026-12-11  
-> **Trạng thái hiện tại:** **Phase 8 — IN_PROGRESS (Backend + AI Engine Integration Verified; Web UI Pending)** *(Java Testcontainers `12/12` với Flyway `V5`, AI Engine `28 passed / 3 skipped`, OpenAPI 3.1 `public` + `internal` đều `OK`; Web UI Phase 8 & Voice Phase B chưa hoàn tất)* | **Phase 7 — DONE (Backend + Web Integration Verified)** *(Vitest `23/23`, firmware-node `7/7`)* | **Phase 6 — IMPLEMENTED / BLOCKED** *(chưa cài Flutter & Android SDK)* | **Phase 5 — DONE** | **Phase 4 — PARTIALLY_COMPLETE / BLOCKED (Pre-Flash Gate)**  
-> **Pha kế tiếp:** **Phase 8 Web UI (`apps/web`)** -> **Phase 9 (Blender 5.2 3D, Three.js Digital Twin, OTA, CI/CD & NOVA v1.0)** & **Phase 4 Physical Acceptance** *(chờ cấp phép Flash)*
+> **Trạng thái hiện tại:** **Phase 8 — DONE (Backend + AI Engine + Web Integration Verified; Voice Phase B `P8-03` BLOCKED on `P4-06`)** *(Java Testcontainers `12/12` với Flyway `V5`, AI Engine `28 passed / 3 skipped`, OpenAPI 3.1 `public` + `internal` đều `OK`, Web Vitest `28/28`, `0` tsc errors, Vite `497.30 kB`)* | **Phase 7 — DONE** | **Phase 6 — IMPLEMENTED / BLOCKED** *(chưa cài Flutter & Android SDK)* | **Phase 5 — DONE** | **Phase 4 — PARTIALLY_COMPLETE / BLOCKED (Pre-Flash Gate)**  
+> **Pha kế tiếp:** **Phase 9 (Blender 5.2 3D, Three.js Digital Twin, OTA, CI/CD & NOVA v1.0)** & **Phase 4 Physical Acceptance** *(chờ cấp phép Flash)*
 
 Xem sổ kế hoạch thực thi tổng thể, tiến độ và ma trận kiểm chứng tại:
 - [docs/00-project-status/master-execution-plan.md](./docs/00-project-status/master-execution-plan.md) — **Master Execution Plan & Persistent Task Ledger (Phase 4 -> Phase 9 -> NOVA v1.0)**

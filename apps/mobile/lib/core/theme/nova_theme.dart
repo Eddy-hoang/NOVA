@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// NOVA AIoT Design Tokens aligned with the Web Console (`apps/web/src/index.css`).

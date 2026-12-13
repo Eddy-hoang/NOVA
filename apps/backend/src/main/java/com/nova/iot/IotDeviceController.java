@@ -3,10 +3,12 @@ package com.nova.iot;
 import com.nova.iot.IotDeviceService.DeviceCommandResponse;
 import com.nova.iot.IotDeviceService.IotDeviceDto;
 import com.nova.iot.IotDeviceService.IotDevicePageResponse;
+import com.nova.iot.IotDeviceService.TelemetryPoint;
 import com.nova.security.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
@@ -64,6 +66,12 @@ public class IotDeviceController {
     public IotDeviceDto getDevice(Authentication authentication, @PathVariable UUID deviceId) {
         CurrentUser user = CurrentUser.from(authentication);
         return iotDeviceService.getDevice(user.tenantId(), deviceId);
+    }
+
+    @GetMapping("/{deviceId}/telemetry")
+    public List<TelemetryPoint> getTelemetry(Authentication authentication, @PathVariable UUID deviceId) {
+        CurrentUser user = CurrentUser.from(authentication);
+        return iotDeviceService.getTelemetry(user.tenantId(), user.userId(), deviceId);
     }
 
     @PostMapping("/{deviceId}/commands")

@@ -1,0 +1,149 @@
+# Supply production credentials and TLS files before starting this stack.
+name: nova-aiot-prod
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: nova-postgres-prod
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-nova_db}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?POSTGRES_ADMIN_PASSWORD is required}
+      NOVA_CORE_APP_USER: nova_core_app
+      NOVA_CORE_APP_PASSWORD: ${NOVA_CORE_APP_PASSWORD:?NOVA_CORE_APP_PASSWORD is required}
+      NOVA_CORE_MIGRATOR_USER: nova_core_migrator
+      NOVA_CORE_MIGRATOR_PASSWORD: ${NOVA_CORE_MIGRATOR_PASSWORD:?NOVA_CORE_MIGRATOR_PASSWORD is required}
+      NOVA_AI_APP_USER: nova_ai_app
+      NOVA_AI_APP_PASSWORD: ${NOVA_AI_APP_PASSWORD:?NOVA_AI_APP_PASSWORD is required}
+      NOVA_AI_MIGRATOR_USER: nova_ai_migrator
+      NOVA_AI_MIGRATOR_PASSWORD: ${NOVA_AI_MIGRATOR_PASSWORD:?NOVA_AI_MIGRATOR_PASSWORD is required}
+    volumes:
+      - nova_pg_prod_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-postgres} -d ${POSTGRES_DB:-nova_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - nova-internal
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: nova-mosquitto-prod
+    restart: unless-stopped
+    volumes:
+      - ./mosquitto/config/mosquitto.prod.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/config/acl.conf:/mosquitto/config/acl.conf:ro
+      - ${NOVA_MQTT_PASSWORD_FILE:?provide Mosquitto password file}:/mosquitto/config/passwd:ro
+      - ${NOVA_MQTT_CERT_DIR:?provide broker certs}:/mosquitto/certs:ro
+      - nova_mosquitto_prod_data:/mosquitto/data
+      - nova_mosquitto_prod_log:/mosquitto/log
+    ports:
+      - "8883:8883"
+    networks:
+      - nova-internal
+
+  ai-migrate:
+    build: ../apps/ai-engine
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      AI_MIGRATOR_DATABASE_URL: ${AI_MIGRATOR_DATABASE_URL:?provide encoded migrator PostgreSQL URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [nova-internal]
+
+  ai-engine:
+    build:
+      context: ../apps/ai-engine
+      dockerfile: Dockerfile
+    depends_on:
+      ai-migrate:
+        condition: service_completed_successfully
+    container_name: nova-ai-engine-prod
+    restart: unless-stopped
+    environment:
+      AI_PROVIDER_MODE: mock
+      INTERNAL_SERVICE_JWT_SECRET: ${INTERNAL_SERVICE_JWT_SECRET:?required}
+      AI_DATABASE_URL: ${AI_DATABASE_URL:?provide encoded runtime PostgreSQL URL}
+      AI_RAG_ALLOW_MEMORY_FALLBACK: "false"
+      ALLOW_INFERENCE_MODEL_DOWNLOAD: "false"
+      ALLOW_MOCK_FALLBACK: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/internal/v1/health')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - nova-internal
+
+  backend:
+    build:
+      context: ../apps/backend
+      dockerfile: Dockerfile
+    container_name: nova-backend-prod
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-engine:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-nova_db}?currentSchema=core
+      SPRING_DATASOURCE_USERNAME: nova_core_app
+      SPRING_DATASOURCE_PASSWORD: ${NOVA_CORE_APP_PASSWORD:?NOVA_CORE_APP_PASSWORD is required}
+      SPRING_FLYWAY_USER: nova_core_migrator
+      SPRING_FLYWAY_PASSWORD: ${NOVA_CORE_MIGRATOR_PASSWORD:?NOVA_CORE_MIGRATOR_PASSWORD is required}
+      SPRING_PROFILES_ACTIVE: prod
+      JWT_SECRET_BASE64: ${JWT_SECRET_BASE64:?required}
+      INTERNAL_AI_BASE_URL: http://ai-engine:8000
+      INTERNAL_SERVICE_JWT_SECRET: ${INTERNAL_SERVICE_JWT_SECRET:?required}
+      NOVA_MQTT_BROKER_URI: ssl://mosquitto:8883
+      MQTT_BACKEND_USERNAME: ${MQTT_BACKEND_USERNAME:?required}
+      MQTT_BACKEND_PASSWORD: ${MQTT_BACKEND_PASSWORD:?required}
+      JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/app/trust/mqtt.p12 -Djavax.net.ssl.trustStoreType=PKCS12
+    volumes:
+      - ${NOVA_MQTT_TRUSTSTORE:?provide broker CA truststore}:/app/trust/mqtt.p12:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/actuator/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - nova-internal
+
+  web:
+    build:
+      context: ../apps/web
+      dockerfile: Dockerfile
+    container_name: nova-web-prod
+    restart: unless-stopped
+    networks:
+      - nova-internal
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: nova-nginx-prod
+    restart: unless-stopped
+    depends_on:
+      - backend
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ${NOVA_WEB_CERT_DIR:?provide HTTPS certificate and key}:/etc/nginx/certs:ro
+      - ./nginx/nova.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - nova-internal
+
+volumes:
+  nova_pg_prod_data:
+  nova_mosquitto_prod_data:
+  nova_mosquitto_prod_log:
+
+networks:
+  nova-internal:
+    driver: bridge

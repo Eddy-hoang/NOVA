@@ -1,0 +1,8 @@
+**
+!app
+!alembic
+!alembic.ini
+!README.md
+!pyproject.toml
+**/__pycache__/
+*.log

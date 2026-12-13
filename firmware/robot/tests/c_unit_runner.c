@@ -8,6 +8,7 @@
 #include "nova_emotion.h"
 #include "nova_state_machine.h"
 #include "nova_wav.h"
+#include "../main/nova_ota_policy.h"
 
 static int g_tests_run = 0;
 static int g_assertions_passed = 0;
@@ -598,7 +599,16 @@ static void test_emotion_render_rgb565_multiband_strip_parity(void) {
     free(full_fb);
 }
 
+static void test_ota_pending_boot(void) {
+    ASSERT_EQ_INT(NOVA_OTA_WAIT, nova_ota_decide(false, false, 90000000));
+    ASSERT_EQ_INT(NOVA_OTA_WAIT, nova_ota_decide(false, true, 10000000));
+    ASSERT_EQ_INT(NOVA_OTA_WAIT, nova_ota_decide(true, false, 89999999));
+    ASSERT_EQ_INT(NOVA_OTA_ROLLBACK, nova_ota_decide(true, false, 90000000));
+    ASSERT_EQ_INT(NOVA_OTA_ACCEPT, nova_ota_decide(true, true, 90000000));
+}
+
 int main(void) {
+    run_test("ota_pending_boot", test_ota_pending_boot);
     run_test("wav_write_and_parse_roundtrip", test_wav_write_and_parse_roundtrip);
     run_test("wav_parse_skips_non_data_chunks_with_odd_padding", test_wav_parse_skips_non_data_chunks_with_odd_padding);
     run_test("wav_parse_rejects_invalid_and_truncated", test_wav_parse_rejects_invalid_and_truncated);

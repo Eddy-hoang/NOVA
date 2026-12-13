@@ -4,6 +4,7 @@
 #include <string.h>
 #include "cJSON.h"
 #include "esp_event.h"
+#include "esp_crt_bundle.h"
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
@@ -144,6 +145,8 @@ esp_err_t nova_protocol_provision(const char *backend_base_url,
         .url = url,
         .method = HTTP_METHOD_POST,
         .timeout_ms = 10000,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .disable_auto_redirect = true,
         .event_handler = http_event_handler,
         .user_data = &resp_buf,
     };
@@ -232,6 +235,8 @@ esp_err_t nova_protocol_voice_turn(const nova_runtime_config_t *cfg,
         .url = url,
         .method = HTTP_METHOD_POST,
         .timeout_ms = 45000,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .disable_auto_redirect = true,
         .event_handler = http_event_handler,
         .user_data = &resp_buf,
     };

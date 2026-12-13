@@ -56,6 +56,64 @@ const createDeviceSchema = z.object({
   roomName: z.string().trim().max(64).optional(),
 });
 
+function DeviceTelemetry({ deviceId }: { deviceId: string }) {
+  const [open, setOpen] = useState(false);
+  const [metric, setMetric] = useState("");
+  const history = useQuery({
+    queryKey: ["devices", deviceId, "telemetry"],
+    queryFn: () => devicesApi.telemetry(deviceId),
+    enabled: open,
+    refetchInterval: open ? 15000 : false,
+  });
+  const series = new Map<string, { time: string; value: number }[]>();
+  for (const point of [...(history.data ?? [])].reverse()) {
+    for (const [key, value] of Object.entries({ ...point.metrics, rssiDbm: point.rssiDbm })) {
+      if (typeof value !== "number" || !Number.isFinite(value)) continue;
+      const points = series.get(key) ?? [];
+      points.push({ time: point.recordedAt, value });
+      series.set(key, points);
+    }
+  }
+  const selected = series.has(metric) ? metric : (series.keys().next().value ?? "");
+  const values = series.get(selected) ?? [];
+  const min = Math.min(...values.map(({ value }) => value));
+  const max = Math.max(...values.map(({ value }) => value));
+
+  return (
+    <details className="rounded-lg border border-border px-3 py-2 text-sm"
+      onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer">Telemetry history</summary>
+      {open && history.isPending && <p role="status">Loading readings…</p>}
+      {open && history.isError && <ProblemAlert error={history.error} />}
+      {open && history.isSuccess && values.length === 0 && <p>No numeric readings yet.</p>}
+      {open && values.length > 0 && (
+        <div className="mt-2 space-y-2">
+          <label className="flex items-center gap-2">
+            Metric
+            <select className="rounded border border-border bg-background px-2 py-1"
+              value={selected} onChange={(event) => setMetric(event.target.value)}>
+              {[...series.keys()].map((key) => <option key={key}>{key}</option>)}
+            </select>
+          </label>
+          <figure className="space-y-1">
+            <div className="flex h-20 items-end gap-1 border-b border-border" aria-hidden="true">
+              {values.map(({ time, value }, index) => (
+                <div key={`${time}-${index}`} className="flex-1 rounded-t bg-primary"
+                  style={{ height: `${max === min ? 50 : 5 + 95 * (value - min) / (max - min)}%` }}
+                  title={`${formatTimestamp(time)} · ${value}`} />
+              ))}
+            </div>
+            <figcaption className="text-xs text-muted-foreground">
+              {selected} · {values.length} readings · {min} to {max} · Latest {values.at(-1)?.value}
+              {" · "}{formatTimestamp(values.at(-1)?.time)}
+            </figcaption>
+          </figure>
+        </div>
+      )}
+    </details>
+  );
+}
+
 type CreateDeviceForm = z.infer<typeof createDeviceSchema>;
 
 interface TrackedCommand extends DeviceCommandResponse {
@@ -322,6 +380,8 @@ export function IotPage() {
                       </dl>
                     )}
                   </div>
+
+                  <DeviceTelemetry deviceId={device.id} />
 
                   {/* Controls */}
                   {device.deviceType !== "SENSOR" ? (

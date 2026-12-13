@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import org.springframework.context.event.EventListener;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
@@ -67,7 +67,8 @@ public class ClientWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
-    @EventListener
+    // Clients refetch immediately, so the new state must already be visible.
+    @TransactionalEventListener(fallbackExecution = true)
     public void onTenantEvent(TenantRealtimeEvent event) {
         Set<WebSocketSession> sessions = sessionsByTenant.get(event.tenantId());
         if (sessions == null || sessions.isEmpty()) {

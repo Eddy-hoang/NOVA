@@ -2,9 +2,11 @@
 
 > **Ngày báo cáo:** 2026-12-11  
 > **Trạng thái Phase 4:** **Partially Complete / In Progress (Awaiting Flash Authorization & Physical Acceptance)**  
-> **Trạng thái Flash phần cứng (`COM11`):** **CHƯA FLASH BẢN BUILD MỚI (`nova_robot.bin = 987,696 bytes` / `0xf1230`).** Trên thiết bị hiện vẫn chạy bản build Phase 4A ngày 2026-12-01 (`eed9e93-dirty`), và bản sao lưu gốc Xiaozhi `16,777,216 bytes` đã được lưu an toàn ngoài Git.
+> **Checkpoint mới nhất ngày 2026-12-11.** Phase 9 đang triển khai. Đã flash COM11, boot và chạy loopback. Sau khi lưu địa chỉ backend LAN mới và reset, UART xác nhận wifi=1 và ws=1. Backend 13/13, Web 30/30 (tuần tự). NOVA v1.0 chưa đạt release gate. [phase-9-progress-report.md](./phase-9-progress-report.md)
 
 ---
+
+> Các bảng bên dưới ghi lại thời điểm trước lần flash. Kết quả sau flash nằm trong báo cáo Phase 9.
 
 ## 1. M4.0 Closure & Read-Only Diagnostics (Đã kiểm chứng)
 - **Xoay vòng `GEMINI_API_KEY`:** Đã xác minh bằng so sánh SHA-256 cục bộ (`GEMINI_KEY_ROTATED=True`, không in lộ khóa).
@@ -59,7 +61,7 @@ Ngoài ra:
 
 ---
 
-## 4. Điểm dừng Bắt buộc — Cổng Cấp phép Flash & Nghiệm thu Vật lý
+## 4. Checkpoint lịch sử trước lần flash — Cổng Cấp phép Flash & Nghiệm thu Vật lý
 1. Các thay đổi mã nguồn Wave 1–4 hiện đang ở trạng thái **chưa commit** trên nhánh `main` (chỉ có commit checkpoint `4b0c0f3` từ trước Wave 2; **không chạy `git push`**).
 2. Không thực hiện flash/erase `COM11` khi chưa có xác nhận rõ ràng của người dùng.
 3. Sau khi được cấp phép flash `scripts/firmware-flash.ps1` (hoặc `idf.py -p COM11 flash`) và kết nối Wi-Fi + `pair`:

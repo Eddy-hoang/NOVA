@@ -1,15 +1,21 @@
 # NOVA AIoT — Project Progress Pointer
 
-> **Cập nhật lần cuối:** 2026-12-11  
-> **Trạng thái hiện tại:** **Phase 8 — DONE (Backend + AI Engine + Web Integration Verified; Voice Phase B `P8-03` BLOCKED on `P4-06`)** *(Java Testcontainers `12/12` với Flyway `V5`, AI Engine `28 passed / 3 skipped`, OpenAPI 3.1 `public` + `internal` đều `OK`, Web Vitest `28/28`, `0` tsc errors, Vite `497.30 kB`)* | **Phase 7 — DONE** | **Phase 6 — IMPLEMENTED / BLOCKED** *(chưa cài Flutter & Android SDK)* | **Phase 5 — DONE** | **Phase 4 — PARTIALLY_COMPLETE / BLOCKED (Pre-Flash Gate)**  
-> **Pha kế tiếp:** **Phase 9 (Blender 5.2 3D, Three.js Digital Twin, OTA, CI/CD & NOVA v1.0)** & **Phase 4 Physical Acceptance** *(chờ cấp phép Flash)*
+> **Nghiệm thu 2026-12-13. HOLD v1.0.** Java 13/13, AI mock 28 pass và 3 skip, Flutter 23/23, firmware/simulator host 33/33. Web build đạt, Vitest lần đầu 29/30 do timeout, chạy lại 30/30. Learning live qua tài liệu text, citation, isolation, flashcard và analytics với AI mock. Quiz live trả HTTP 400 do lệch hợp đồng Java ↔ Python. COM11 đọc diag thấy Wi-Fi lên và WS ngắt. Xem [hồ sơ nghiệm thu](docs/audit/final-acceptance/README.md).
+
+> Checkpoint 2026-12-13 — Phase 9, Git HEAD 63cec23. Backend 13/13 Testcontainers, Web 30/30 và build đạt. Edge headless đã tải GLB và render biểu cảm HAPPY với API giả lập. Flutter 3.50.3, Dart 3.14.3, analyze sạch, 23/23 test và APK debug đã build, chữ ký v2 hợp lệ. Đã qua onboarding, xác thực với Java backend, mở Dashboard và kết nối realtime trên AVD Android 35. AI Engine 28 passed, 3 skipped. ESP-IDF build 1.069.552 byte, 33 host tests đạt. Compose production đã build 4 image và qua HTTPS/WSS và MQTT/TLS cục bộ. Người dùng yêu cầu giữ nguyên firmware COM11.
+
+> Kiểm tra bổ sung. Lịch sử telemetry đã có trên Web, 13/13 Testcontainers và 30/30 Vitest đạt. Robot mô phỏng đã qua pairing, heartbeat, sự kiện client, lệnh chỉnh âm lượng và ACK qua WSS trên stack Compose riêng.
+
+> **Cập nhật lần cuối:** 2026-12-13
+> Checkpoint 2026-12-11: Đã flash COM11, boot và chạy loopback. Sau khi lưu địa chỉ backend LAN mới và reset, UART xác nhận wifi=1 và ws=1. Backend 13/13, Web 30/30 (tuần tự). NOVA v1.0 chưa đạt release gate.
+> [Checkpoint Phase 9](./docs/00-project-status/phase-9-progress-report.md)
 
 Xem sổ kế hoạch thực thi tổng thể, tiến độ và ma trận kiểm chứng tại:
 - [docs/00-project-status/master-execution-plan.md](./docs/00-project-status/master-execution-plan.md) — **Master Execution Plan & Persistent Task Ledger (Phase 4 -> Phase 9 -> NOVA v1.0)**
 - [docs/00-project-status/project-progress.md](./docs/00-project-status/project-progress.md) — Theo dõi tiến độ toàn vòng đời dự án (Phase 0–9) & nhật ký cột mốc
 - [docs/00-project-status/phase-8-completion-report.md](./docs/00-project-status/phase-8-completion-report.md) — Báo cáo tiến độ & kiểm chứng Phase 8 Backend + AI Engine (`12/12` Java Testcontainers, `28 passed` Python AI Engine, OpenAPI `OK`)
 - [docs/00-project-status/phase-7-completion-report.md](./docs/00-project-status/phase-7-completion-report.md) — Báo cáo hoàn thành Phase 7 (AIoT Smart Hub, Scenes, Automations, Reminders & Pomodoro: Java Testcontainers `11/11`, Vitest `23/23`, firmware-node pytest `7/7`, OpenAPI `OK`)
-- [docs/00-project-status/phase-6-completion-report.md](./docs/00-project-status/phase-6-completion-report.md) — Báo cáo triển khai Phase 6 (NOVA Mobile App: `IMPLEMENTED / BLOCKED` — 35 files, 26 Dart files verified via static import check; `flutter test` & APK build pending Flutter & Android SDK)
+- [docs/00-project-status/phase-6-completion-report.md](./docs/00-project-status/phase-6-completion-report.md) — Báo cáo Phase 6, đã khôi phục Flutter 3.50.3, analyze sạch và 23/23 test. Xem checkpoint Phase 9 cho APK.
 - [docs/00-project-status/phase-5-completion-report.md](./docs/00-project-status/phase-5-completion-report.md) — Báo cáo hoàn thành Phase 5 (NOVA Studio Web: `9/9` Java Testcontainers + CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)
 - [docs/00-project-status/phase-4-master-plan.md](./docs/00-project-status/phase-4-master-plan.md) — WBS Phase 4A–4G & Checklist STEP 1–8
 - [docs/00-project-status/phase-4-completion-report.md](./docs/00-project-status/phase-4-completion-report.md) — Ma trận kiểm chứng nghiêm ngặt (`Implemented` / `Compile Verified` / `Host Test Verified` / `Physical Hardware Verified` / `Not Verified`) & Cổng xác nhận Flash

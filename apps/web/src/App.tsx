@@ -7,6 +7,7 @@ import { ThemeProvider } from "@/lib/theme";
 import { RealtimeProvider } from "@/lib/ws";
 import { ChatPage } from "@/pages/ChatPage";
 import { DashboardPage } from "@/pages/DashboardPage";
+import { lazy, Suspense } from "react";
 import { IotPage } from "@/pages/IotPage";
 import { KnowledgePage } from "@/pages/KnowledgePage";
 import { LandingPage } from "@/pages/LandingPage";
@@ -18,6 +19,8 @@ import { RobotsPage } from "@/pages/RobotsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { SmartHubPage } from "@/pages/SmartHubPage";
 import { StudyPage } from "@/pages/StudyPage";
+
+const DigitalTwinPage = lazy(async () => ({ default: (await import("@/pages/DigitalTwinPage")).DigitalTwinPage }));
 
 export function createAppQueryClient(): QueryClient {
   return new QueryClient({
@@ -56,6 +59,7 @@ export function AppRoutes() {
         <Route path="study" element={<StudyPage />} />
         <Route path="knowledge" element={<KnowledgePage />} />
         <Route path="learning" element={<LearningHubPage />} />
+        <Route path="digital-twin" element={<Suspense fallback={<p role="status">Loading Digital Twin...</p>}><DigitalTwinPage /></Suspense>} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

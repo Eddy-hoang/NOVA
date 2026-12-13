@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -119,7 +119,7 @@ class _LearningScreenState extends ConsumerState<LearningScreen> {
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<int>(
-                value: delayMinutes,
+                initialValue: delayMinutes,
                 decoration: const InputDecoration(labelText: 'Remind in'),
                 items: const <DropdownMenuItem<int>>[
                   DropdownMenuItem(value: 15, child: Text('15 minutes')),

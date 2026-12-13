@@ -33,7 +33,7 @@
     <application
         android:label="NOVA AIoT"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/nova_robot"
         android:usesCleartextTraffic="${allowCleartextTraffic}">
         <activity
             android:name=".MainActivity"

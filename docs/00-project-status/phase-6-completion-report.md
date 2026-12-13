@@ -1,5 +1,7 @@
 # NOVA AIoT — Phase 6 Completion Report (Mobile Application)
 
+> **Bổ sung ngày 2026-12-12.** Flutter 3.50.3, Dart 3.14.3, analyze sạch, 23/23 test và APK debug đã build, chữ ký v2 hợp lệ. Đã qua onboarding, xác thực với Java backend, mở Dashboard và kết nối realtime trên AVD Android 35. Xem [checkpoint Phase 9](./phase-9-progress-report.md) cho trạng thái APK. Các kết quả phía dưới là lịch sử.
+
 > **Ngày báo cáo:** 2026-12-10  
 > **Phạm vi sở hữu:** `apps/mobile/` (Flutter + Dart + Riverpod + Dio + GoRouter)  
 > **Trạng thái mã nguồn:** **Implemented (35 tệp nguồn, cấu hình Android & test suite hoàn chỉnh)**  

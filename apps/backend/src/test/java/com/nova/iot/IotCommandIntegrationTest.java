@@ -220,6 +220,16 @@ class IotCommandIntegrationTest {
                                 owner.tenantId(), deviceId))
                 .hasSize(1);
 
+        mockMvc.perform(get("/api/v1/devices/" + deviceId + "/telemetry")
+                        .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].metrics.temperatureC").value(27.2))
+                .andExpect(jsonPath("$[0].rssiDbm").value(-54));
+        mockMvc.perform(get("/api/v1/devices/" + deviceId + "/telemetry")
+                        .header("Authorization", "Bearer " + attacker.accessToken()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("IOT_FORBIDDEN"));
+
         iotDeviceService.handleMqttLwt(owner.tenantId(), deviceId);
         assertThat(deviceRepository.findById(deviceId).orElseThrow().getConnectivityStatus())
                 .isEqualTo("OFFLINE");

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -129,7 +129,7 @@ class _IotScreenState extends ConsumerState<IotScreen> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
-                  value: selectedType,
+                  initialValue: selectedType,
                   decoration: const InputDecoration(labelText: 'Device Type'),
                   items: const <DropdownMenuItem<String>>[
                     DropdownMenuItem(value: 'LIGHT', child: Text('LIGHT')),

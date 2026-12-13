@@ -280,6 +280,45 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
 
+  /devices/{deviceId}/telemetry:
+    get:
+      tags: [Devices]
+      operationId: getIotDeviceTelemetry
+      summary: Read the most recent telemetry for an owned IoT device
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Up to 20 readings ordered newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items:
+                  type: object
+                  required: [recordedAt, rssiDbm, metrics]
+                  properties:
+                    recordedAt:
+                      type: string
+                      format: date-time
+                    rssiDbm:
+                      type: [integer, 'null']
+                    metrics:
+                      type: object
+                      additionalProperties: true
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
   /devices/{deviceId}/commands:
     post:
       tags: [Devices]
@@ -1552,6 +1591,56 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
 
+  /ota/releases:
+    get:
+      operationId: listFirmwareReleases
+      summary: List firmware manifests for the authenticated tenant
+      responses:
+        '200':
+          description: Tenant manifests, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/FirmwareManifest'}}
+        '401': {$ref: '#/components/responses/UnauthorizedProblem'}
+    post:
+      operationId: stageFirmwareRelease
+      summary: Stage metadata without contacting a robot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateFirmwareManifest'}
+      responses:
+        '201':
+          description: Staged manifest
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FirmwareManifest'}
+        '400': {$ref: '#/components/responses/BadRequestProblem'}
+        '401': {$ref: '#/components/responses/UnauthorizedProblem'}
+        '409': {$ref: '#/components/responses/ConflictProblem'}
+  /ota/releases/{releaseId}/rollback:
+    post:
+      operationId: withdrawFirmwareManifest
+      summary: Withdraw a manifest without changing the firmware on a robot
+      parameters:
+        - {name: releaseId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Withdrawn manifest
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FirmwareManifest'}
+        '400': {$ref: '#/components/responses/BadRequestProblem'}
+        '401': {$ref: '#/components/responses/UnauthorizedProblem'}
+        '403': {$ref: '#/components/responses/ForbiddenProblem'}
+        '404': {$ref: '#/components/responses/NotFoundProblem'}
+        '409': {$ref: '#/components/responses/ConflictProblem'}
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1609,6 +1698,27 @@ components:
             $ref: '#/components/schemas/ProblemDetail'
 
   schemas:
+    CreateFirmwareManifest:
+      type: object
+      required: [version, sha256, binarySizeBytes, downloadUrl]
+      properties:
+        version: {type: string, minLength: 1, maxLength: 64}
+        channel: {type: string, maxLength: 32, default: STABLE, description: "STABLE, BETA or CANARY (case-insensitive)."}
+        sha256: {type: string, pattern: '^[0-9A-Fa-f]{64}$'}
+        binarySizeBytes: {type: integer, minimum: 1, maximum: 4194304}
+        downloadUrl: {type: string, format: uri, maxLength: 512, description: HTTPS or HTTP on localhost for local staging.}
+        releaseNotes: {type: string, maxLength: 2000}
+        rollbackAllowed: {type: boolean, default: true}
+    FirmwareManifest:
+      allOf:
+        - {$ref: '#/components/schemas/CreateFirmwareManifest'}
+        - type: object
+          required: [id, channel, releaseNotes, rollbackAllowed, status, createdAt, updatedAt]
+          properties:
+            id: {type: string, format: uuid}
+            status: {type: string, enum: [STAGED, ROLLED_BACK]}
+            createdAt: {type: string, format: date-time}
+            updatedAt: {type: string, format: date-time}
     ProblemDetail:
       type: object
       description: RFC 9457 Problem Details for HTTP APIs

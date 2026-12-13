@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
+
+// Router lazy loading and React Query refetches can span several render cycles on CI.
+configure({ asyncUtilTimeout: 5000 });
 
 // Prevent real WebSocket connections in jsdom unit tests unless explicitly mocked
 class MockWebSocket {

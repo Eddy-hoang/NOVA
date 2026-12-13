@@ -201,6 +201,12 @@ describe("Robots & IoT Control Flows", () => {
           totalPages: 1,
         });
       }
+      if (url.endsWith("/devices/dev-100/telemetry") && method === "GET") {
+        return jsonResponse([
+          { recordedAt: "2026-12-13T10:01:00Z", rssiDbm: -54, metrics: { temperatureC: 27.2 } },
+          { recordedAt: "2026-12-13T10:00:00Z", rssiDbm: -60, metrics: { temperatureC: 25 } },
+        ]);
+      }
       if (url.endsWith("/devices/dev-100/commands") && method === "POST") {
         const headers = new Headers(init?.headers);
         commandHeaders.push(headers.get("X-Idempotency-Key"));
@@ -249,6 +255,12 @@ describe("Robots & IoT Control Flows", () => {
     await user.click(screen.getByRole("button", { name: /check ack/i }));
 
     expect(await screen.findByText(/^ACKNOWLEDGED$/)).toBeInTheDocument();
+
+    expect(globalThis.fetch).not.toHaveBeenCalledWith(expect.stringContaining("/telemetry"), expect.anything());
+    await user.click(screen.getByText("Telemetry history"));
+    expect(await screen.findByText(/temperatureC.*2 readings.*Latest 27\.2/)).toBeInTheDocument();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Metric" }), "rssiDbm");
+    expect(screen.getByText(/rssiDbm.*2 readings.*Latest -54/)).toBeInTheDocument();
   });
 
   it("registers a new IoT device via the modal form", async () => {

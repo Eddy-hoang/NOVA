@@ -2,6 +2,8 @@
 
 Modular ESP-IDF C firmware templates for NOVA AIoT peripheral nodes communicating exclusively with the Java Spring Boot Business Backend over Eclipse Mosquitto MQTT/TLS.
 
+The environmental node reports `sensorReady: false` while its pins and calibrated driver are pending verification. Use the IoT simulator to exercise temperature and humidity telemetry in development.
+
 > [!CAUTION]
 > **LOW-VOLTAGE HARDWARE SAFETY NOTICE (3.3V / 5V DC ONLY)**
 > These firmware templates are strictly for **low-voltage DC prototypes**:

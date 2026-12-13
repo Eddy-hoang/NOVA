@@ -20,6 +20,8 @@
 #include "nova_emotion.h"
 #include "nova_input.h"
 #include "nova_network.h"
+#include "nova_ota.h"
+#include "esp_system.h"
 #include "nova_state_machine.h"
 #include "nova_wav.h"
 #include "nova_ws_client.h"
@@ -495,6 +497,18 @@ static void handle_console_line(char *line) {
         esp_err_t err = nova_input_trigger_event(ev);
         ESP_LOGI(TAG, "PTT_TRIGGER event=%s err=%s",
                  nova_input_event_name(ev), esp_err_to_name(err));
+    } else if (strcmp(cmd, "ota") == 0) {
+        char *url = next_arg(&saveptr);
+        char *bytes = next_arg(&saveptr);
+        char *sha = next_arg(&saveptr);
+        char *confirm = next_arg(&saveptr);
+        if (!confirm || strcmp(confirm, "CONFIRM") || next_arg(&saveptr)) {
+            ESP_LOGW(TAG, "Usage: ota <https_url> <bytes> <sha256> CONFIRM");
+            return;
+        }
+        esp_err_t err = nova_ota_install(url, bytes, sha);
+        ESP_LOGI(TAG, "OTA install: %s", esp_err_to_name(err));
+        if (err == ESP_OK) esp_restart();
     } else if (strcmp(cmd, "wifi") == 0) {
         char *ssid = next_arg(&saveptr);
         char *pass = next_arg(&saveptr);
@@ -575,7 +589,7 @@ static void nova_console_task(void *arg) {
     }
     ESP_LOGI(TAG, "UART0 interactive console ready (type 'help')");
 
-    char line[256];
+    char line[768];
     size_t pos = 0;
     uint8_t ch = 0;
     while (1) {
@@ -614,14 +628,16 @@ void app_main(void) {
     }
     sync_state_and_display(NOVA_STATE_BOOTING, "boot_init", false, false);
 
-    if (nova_mic_init() == ESP_OK) {
+    bool mic_ready = nova_mic_init() == ESP_OK;
+    if (mic_ready) {
         ESP_LOGI(TAG, "INMP441 I2S RX initialized (WS=%d SCK=%d SD=%d)",
                  NOVA_PIN_MIC_WS, NOVA_PIN_MIC_SCK, NOVA_PIN_MIC_SD);
     } else {
         ESP_LOGE(TAG, "INMP441 I2S RX init failed");
     }
 
-    if (nova_speaker_init() == ESP_OK) {
+    bool speaker_ready = nova_speaker_init() == ESP_OK;
+    if (speaker_ready) {
         nova_speaker_set_volume(s_cfg.volume);
         ESP_LOGI(TAG, "MAX98357A I2S TX initialized (DIN=%d BCLK=%d LRC=%d)",
                  NOVA_PIN_SPK_DIN, NOVA_PIN_SPK_BCLK, NOVA_PIN_SPK_LRC);
@@ -648,6 +664,7 @@ void app_main(void) {
         vTaskDelay(pdMS_TO_TICKS(10000));
         nova_robot_state_t cur_state = nova_sm_get();
         bool wifi_up = nova_wifi_is_connected();
+        nova_ota_check_boot(mic_ready && speaker_ready && wifi_up && nova_ws_is_connected());
         if (wifi_up && (cur_state == NOVA_STATE_CONNECTING || cur_state == NOVA_STATE_OFFLINE)) {
             sync_state_and_display(NOVA_STATE_IDLE, "wifi_connected", false, false);
         } else if (!wifi_up && cur_state == NOVA_STATE_IDLE) {

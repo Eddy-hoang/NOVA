@@ -10,6 +10,9 @@ analyzer:
     missing_return: error
     unused_import: warning
     dead_code: warning
+  exclude:
+    - build/**
+    - android/**
 
 linter:
   rules:

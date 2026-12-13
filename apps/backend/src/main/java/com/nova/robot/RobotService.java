@@ -273,8 +273,13 @@ public class RobotService {
                 .ifPresent(
                         robot -> {
                             robot.setStatus("ONLINE");
-                            if (state != null && !state.isBlank()) {
+                            if (state != null && !state.isBlank() && !state.equals(robot.getEmotionState())) {
                                 robot.setEmotionState(state);
+                                eventPublisher.publishEvent(
+                                        new TenantRealtimeEvent(
+                                                tenantId,
+                                                "ROBOT_EMOTION_CHANGED",
+                                                Map.of("robotId", robotId.toString(), "status", "ONLINE", "state", state)));
                             }
                             robot.setLastSeenAt(Instant.now());
                             robotRepository.save(robot);

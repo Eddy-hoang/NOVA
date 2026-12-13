@@ -1,7 +1,13 @@
 # Project Progress Tracker — NOVA AIoT
 
-> **Cập nhật lần cuối:** 2026-12-11  
-> **Pha hiện tại:** **Phase 8 — DONE (Backend + AI Engine + Web Integration Verified; Voice Phase B BLOCKED on P4-06)** *(Java `12/12`, AI Engine `28 passed`, Web Vitest `28/28`, OpenAPI `OK`)* | **Phase 7 — DONE** | **Phase 6 — IMPLEMENTED / BLOCKED** *(chưa cài Flutter & Android SDK)* | **Phase 5 — DONE** | **Phase 4 — Partially Complete / In Progress** *(Awaiting Flash Authorization)*
+> **Nghiệm thu 2026-12-13. HOLD v1.0.** Java 13/13, AI mock 28 pass và 3 skip, Flutter 23/23, firmware/simulator host 33/33. Web build đạt, Vitest lần đầu 29/30 do timeout, chạy lại 30/30. Learning live qua tài liệu text, citation, isolation, flashcard và analytics với AI mock. Quiz live trả HTTP 400 do lệch hợp đồng Java ↔ Python. COM11 đọc diag thấy Wi-Fi lên và WS ngắt. Xem [hồ sơ nghiệm thu](../audit/final-acceptance/README.md).
+
+> Checkpoint 2026-12-13 — Phase 9, Git HEAD 63cec23. Backend 13/13 Testcontainers, Web 30/30 và build đạt. Edge headless đã tải GLB và render biểu cảm HAPPY với API giả lập. Flutter 3.50.3, Dart 3.14.3, analyze sạch, 23/23 test và APK debug đã build, chữ ký v2 hợp lệ. Đã qua onboarding, xác thực với Java backend, mở Dashboard và kết nối realtime trên AVD Android 35. AI Engine 28 passed, 3 skipped. ESP-IDF build 1.069.552 byte, 33 host tests đạt. Compose production đã build 4 image và qua HTTPS/WSS và MQTT/TLS cục bộ. Người dùng yêu cầu giữ nguyên firmware COM11.
+
+> Kiểm tra bổ sung. Lịch sử telemetry đã có trên Web, 13/13 Testcontainers và 30/30 Vitest đạt. Robot mô phỏng đã qua pairing, heartbeat, sự kiện client, lệnh chỉnh âm lượng và ACK qua WSS trên stack Compose riêng.
+
+> **Cập nhật lần cuối:** 2026-12-13
+> Checkpoint 2026-12-11: Đã flash COM11, boot và chạy loopback. Sau khi lưu địa chỉ backend LAN mới và reset, UART xác nhận wifi=1 và ws=1. Backend 13/13, Web 30/30 (tuần tự). NOVA v1.0 chưa đạt release gate.
 
 ---
 
@@ -14,12 +20,12 @@
 | **Phase 2** | Java Backend Foundation & Device Simulator | **Completed (Approved)** | 100% | Core Backend & MQTT Gate *(Approved)* |
 | **Phase 3** | Python AI Engine & Voice MVP (Phase A) | **Completed (Mock Integration Verified)** | 100% | Voice MVP Simulator Gate *(Approved)* |
 | **Phase 3.1** | Real AI Provider Integration, Hardening & Eval | **Completed (Conditional Approval + M4.0 Closed)** | 100% | Real AI Voice Gate *(Approved)* |
-| **Phase 4** | ESP32 Robot Integration | **Partially Complete / In Progress (Awaiting Flash Authorization & Physical Acceptance)** | ~72% *(Software/Host)* / Gate 4A *(Physical)* | **Gate 4A *(Passed — 2026-12-01 build)*; Wave 1–4 Software & Non-Destructive Gate *(Passed — 2026-12-11)* — Chờ lệnh Flash build mới & nghiệm thu vật lý** |
+| **Phase 4** | ESP32 Robot Integration | IN_PROGRESS | — | Flash/boot/loopback đã kiểm tra trên COM11. LAN và ngoại vi còn mở. |
 | **Phase 5** | Web Application (React + Vite + TS) | **DONE (Compile/Test/Build Verified)** | 100% | **Web Dashboard Gate *(Passed — 2026-12-11: `9/9` Java Testcontainers + CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)*** |
-| **Phase 6** | Mobile Application (Flutter + Riverpod) | **IMPLEMENTED / BLOCKED** *(Flutter & Android SDK not installed on workstation — 35 files, 26 Dart files verified via static import check; `flutter test` & APK build pending SDK)* | ~80% *(Source & Tests Implemented)* | **Mobile MVP Gate *(Blocked on Flutter & Android SDK for `flutter analyze` / `flutter test` / APK build)*** |
+| **Phase 6** | NOVA Mobile App | IN_PROGRESS | 23/23 Flutter tests | APK debug, chữ ký v2 và tích hợp Auth/Dashboard/WS trên AVD Android 35 đạt |
 | **Phase 7** | AIoT Smart Hub & Automation Rules | **DONE (Backend + Web Integration Verified)** *(Telemetry Charts, MQTT/TLS activation, live Docker E2E & node IoT vật lý chưa thực hiện)* | 100% *(Phạm vi Phase 7 đã triển khai: Rooms/Scenes/Automations/Reminders/Pomodoro)* | **Smart Hub Integration Gate *(Passed — 2026-12-11: Java `11/11`, Vitest `23/23`, firmware-node `7/7`, OpenAPI `OK`)*; Live E2E & Physical IoT *(Not Run)*** |
-| **Phase 8** | Learning, RAG, Vision, Memory & Voice Phase B | **DONE (Backend + AI Engine + Web Integration Verified; Voice Phase B BLOCKED on P4-06)** | 100% *(Phạm vi Phase 8 phần mềm; Voice Phase B chờ P4-06)* | **Advanced AI Gate *(Passed — 2026-12-11: Java `12/12`, Python `28 passed`, Web `28/28`, OpenAPI `OK`)*; Voice Phase B *(Blocked on P4-06)*** |
-| **Phase 9** | Digital Twin 3D, Enclosure & Product Finalization | Not Started | 0% | Final Defense Gate |
+| **Phase 8** | Learning, RAG, Vision, Memory & Voice Phase B | Nghiệm thu một phần | Xem ma trận audit | Text RAG và Flashcards live với AI mock đạt. Quiz live HTTP 400. Voice Phase B chờ P4-06. |
+| **Phase 9** | Digital Twin, OTA và vận hành | IN_PROGRESS | — | [phase-9-progress-report.md](./phase-9-progress-report.md) |
 
 ---
 
@@ -73,3 +79,5 @@
   - **Web UI (`apps/web`):** Bổ sung `learningApi.ts`, `/app/knowledge` (`KnowledgePage`: RAG Q&A kèm trích dẫn, Consented Memory + checkbox đồng thuận, Vision/OCR upload), và `/app/learning` (`LearningHubPage`: Analytics số liệu DB thật, AI Tutor, Quiz chấm điểm server, Flashcards SM-2). Kết quả: `tsc --noEmit` **`0` errors**, Vitest **`28/28`**, Vite bundle **`497.30 kB`**.
   - **Giữ trung thực:** Voice Phase B (`P8-03`) giữ `BLOCKED` do chờ benchmark vật lý `P4-06`.
   - Chi tiết: [phase-8-completion-report.md](./phase-8-completion-report.md).
+
+- **2026-12-11:** Phase 9 đang triển khai. Đã flash COM11, boot và chạy loopback. Sau khi lưu địa chỉ backend LAN mới và reset, UART xác nhận wifi=1 và ws=1. Backend 13/13, Web 30/30 (tuần tự). NOVA v1.0 chưa đạt release gate. [phase-9-progress-report.md](./phase-9-progress-report.md)

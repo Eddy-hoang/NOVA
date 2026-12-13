@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// All 9 canonical NOVA robot expressions matching `firmware/robot` & Web Console.
 enum NovaEmotion {

@@ -20,7 +20,7 @@ class LocalNotificationService {
   Future<void> initialize() async {
     if (_initialized || kIsWeb) return;
 
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidInit = AndroidInitializationSettings('nova_robot');
     const settings = InitializationSettings(android: androidInit);
     try {
       await _plugin.initialize(settings);

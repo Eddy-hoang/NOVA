@@ -4,6 +4,7 @@ import {
   BellRing,
   BookOpen,
   Bot,
+  Box,
   Cpu,
   GraduationCap,
   Home,
@@ -36,6 +37,7 @@ const NAV_ITEMS = [
   { to: "/app/study", label: "Study Timer", icon: Timer, end: false },
   { to: "/app/knowledge", label: "Knowledge & Vision", icon: BookOpen, end: false },
   { to: "/app/learning", label: "AI Learning", icon: GraduationCap, end: false },
+  { to: "/app/digital-twin", label: "3D Digital Twin", icon: Box, end: false },
   { to: "/app/settings", label: "Settings", icon: Settings, end: false },
 ] as const;
 
@@ -108,13 +110,13 @@ export function AppLayout() {
 
           <div className="pt-5">
             <p className="px-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80">
-              Upcoming Modules
+              Release Track
             </p>
             <div className="mt-2 space-y-1 px-3 text-xs text-muted-foreground">
               <div className="flex items-center justify-between py-1">
-                <span>3D Digital Twin</span>
-                <Badge variant="outline" className="text-[10px]">
-                  Phase 9
+                <span>NOVA Platform</span>
+                <Badge variant="success" className="text-[10px]">
+                  v1.0 RC
                 </Badge>
               </div>
             </div>

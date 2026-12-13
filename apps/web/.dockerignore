@@ -1,0 +1,9 @@
+**
+!package*.json
+!index.html
+!*.config.*
+!tsconfig.json
+!public
+!src
+**/__pycache__/
+*.log

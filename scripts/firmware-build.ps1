@@ -9,7 +9,8 @@ param(
     [string]$IdfPath = "D:\esp\v5.4.4\esp-idf",
     [string]$IdfToolsPath = "D:\Espressif",
     [string]$IdfPythonVenv = "D:\Espressif\tools\python\v5.4.4\venv",
-    [switch]$Clean
+    [switch]$Clean,
+    [ValidateRange(1, 16)][int]$Jobs = 1
 )
 
 $ErrorActionPreference = "Stop"
@@ -58,12 +59,12 @@ try {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
-    Write-Host "Building NOVA ESP32-S3 firmware (ESP-IDF v5.4.4, ninja -j 1)..." -ForegroundColor Cyan
+    Write-Host "Building NOVA ESP32-S3 firmware (ESP-IDF v5.4.4, ninja -j $Jobs)..." -ForegroundColor Cyan
     if (-not (Test-Path (Join-Path $FwDir "build\build.ninja"))) {
         & $Py "$IdfPath\tools\idf.py" reconfigure
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
-    & ninja -C (Join-Path $FwDir "build") -j 1 all
+    & ninja -C (Join-Path $FwDir "build") -j $Jobs all
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     $binPath = Join-Path $FwDir "build\nova_robot.bin"

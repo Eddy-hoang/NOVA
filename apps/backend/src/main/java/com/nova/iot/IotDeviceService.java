@@ -104,6 +104,18 @@ public class IotDeviceService {
         return toDto(device);
     }
 
+    @Transactional(readOnly = true)
+    public List<TelemetryPoint> getTelemetry(UUID tenantId, UUID userId, UUID deviceId) {
+        requireOwnedDevice(tenantId, userId, deviceId, "IOT_TELEMETRY_READ");
+        return telemetryRepository.findTop20ByTenantIdAndDeviceIdOrderByRecordedAtDesc(tenantId, deviceId)
+                .stream()
+                .map(point -> new TelemetryPoint(point.getRecordedAt(), point.getRssiDbm(),
+                        objectMapper.readTree(point.getMetrics())))
+                .toList();
+    }
+
+    public record TelemetryPoint(Instant recordedAt, Integer rssiDbm, JsonNode metrics) {}
+
     public DeviceCommandResponse sendCommand(
             UUID tenantId,
             UUID userId,

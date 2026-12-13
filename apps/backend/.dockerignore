@@ -1,0 +1,7 @@
+**
+!mvnw
+!pom.xml
+!.mvn
+!src
+**/__pycache__/
+*.log

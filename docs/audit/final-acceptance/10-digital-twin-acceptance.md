@@ -1,0 +1,5 @@
+# Digital Twin và vỏ 3D
+
+Có Blender source, script sinh model, GLB, STL và bản GLB phân phối cho Web. Three.js tải GLB, gắn biểu cảm lên bề mặt, thiết lập camera, orbit controls, lighting và animation. Browser smoke xác nhận WebGL/canvas, GLB và HAPPY với API fixture. Vitest kiểm trạng thái `EXECUTING`/HAPPY, chọn biểu cảm và OFFLINE/SAD. Compose WSS đã chứng minh simulator heartbeat → Java commit → client event → REST state. Bằng chứng hiện chia làm hai tầng, chưa xác nhận một phiên browser đồng bộ trực tiếp với COM11 đủ IDLE/LISTENING/THINKING/SPEAKING/ERROR và reconnect. Kích thước bundle là chỉ báo tải, chưa có FPS/GPU/memory trên thiết bị mục tiêu. [DigitalTwinPage](../../../apps/web/src/pages/DigitalTwinPage.tsx) · [GLB/STL/Blender](../../../hardware/3d-models/) · [Evidence](evidence/results.md)
+
+Vỏ chỉ ở mức concept. Kích thước PCB, màn hình, camera, mic, loa, khe USB/nút, chân bắt vít, lắp ráp và tản nhiệt đều cần đối chiếu bản vật lý. STL tồn tại nhưng trạng thái in thử/lắp/soak chưa được xác minh. [Hồ sơ phần cứng](../../../hardware/3d-models/README.md)

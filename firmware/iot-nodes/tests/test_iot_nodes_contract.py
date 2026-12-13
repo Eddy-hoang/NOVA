@@ -162,8 +162,8 @@ def test_low_voltage_hardware_safety_and_safe_gpio_defaults() -> None:
         assert "HARDWARE SAFETY NOTICE" in text, f"Missing hardware safety notice in {path}"
         assert "3.3V" in text, f"Missing 3.3V low-voltage specification in {path}"
 
-    # Verify default GPIO macros do not collide with reserved ESP32-S3 pins and are marked TBD
-    for node_src in (SMART_LIGHT_MAIN_C, ENV_SENSOR_MAIN_C):
+    # Verify configured GPIO macros do not collide with reserved ESP32-S3 pins.
+    for node_src in (SMART_LIGHT_MAIN_C,):
         text = node_src.read_text(encoding="utf-8")
         assert "TBD" in text, f"Expected TBD pin verification notice in {node_src}"
         gpios = [
@@ -185,16 +185,16 @@ def test_smart_light_and_env_sensor_node_capabilities() -> None:
 
     sensor_src = ENV_SENSOR_MAIN_C.read_text(encoding="utf-8")
     for token in (
-        "temperatureC",
-        "humidityPct",
         "BME280",
         "DHT22",
         "SYNC_STATE",
         "UNSUPPORTED_FOR_SENSOR",
-        "nova_iot_mqtt_publish_telemetry",
         "nova_iot_config_load_nvs",
     ):
         assert token in sensor_src, f"env-sensor missing expected symbol: {token}"
+    assert r'\"sensorReady\":false' in sensor_src
+    for token in ("nova_iot_mqtt_publish_telemetry", "temperatureC", "humidityPct", "i2c_new_master_bus"):
+        assert token not in sensor_src
 
 
 def test_command_schema_conformance_reference_payloads() -> None:

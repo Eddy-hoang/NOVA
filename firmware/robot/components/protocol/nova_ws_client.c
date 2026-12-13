@@ -16,6 +16,7 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_tls.h"
+#include "esp_crt_bundle.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -299,9 +300,7 @@ static esp_err_t transport_connect(ws_transport_t *t, const ws_runtime_cfg_t *cf
             return ESP_ERR_NOT_SUPPORTED;
 #endif
         } else {
-            ESP_LOGE(TAG, "WSS requested for %s:%u but TLS CA certificate is unconfigured",
-                     cfg->host, (unsigned)cfg->port);
-            return ESP_ERR_INVALID_STATE;
+            tls_cfg.crt_bundle_attach = esp_crt_bundle_attach;
         }
 
         t->tls = esp_tls_init();

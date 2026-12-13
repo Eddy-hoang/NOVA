@@ -278,6 +278,10 @@ export const devicesApi = {
     }),
 
   get: (deviceId: string) => apiRequest<IotDeviceDto>(`/devices/${deviceId}`),
+  telemetry: (deviceId: string) =>
+    apiRequest<{ recordedAt: string; rssiDbm: number | null; metrics: Record<string, unknown> }[]>(
+      `/devices/${deviceId}/telemetry`
+    ),
 
   sendCommand: (
     deviceId: string,

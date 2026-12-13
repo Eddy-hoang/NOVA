@@ -1,5 +1,7 @@
 # Phase 7 Completion Report — AIoT Smart Hub, Scenes, Automations, Reminders & Pomodoro
 
+> Bổ sung 2026-12-13. Lịch sử telemetry đã mở trên Web và có API kiểm tra quyền tenant. Backend 13/13 và Web 30/30 đạt. Đọc báo cáo Phase 9 cho kiểm chứng mới. Các kết quả phần dưới là lịch sử.
+
 > **Ngày:** 2026-12-11  
 > **Trạng thái:** **DONE (Backend + Web Integration Verified)** — chỉ báo cáo kết quả đã quan sát từ công cụ.  
 > **Không nằm trong phạm vi đã chạy:** Telemetry Charts, kích hoạt MQTT/TLS, live Docker E2E (Sensor → Rule → Command → Audit), node IoT vật lý, Phase 4 flash vật lý, Phase 6 Flutter SDK.

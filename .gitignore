@@ -25,6 +25,7 @@ apps/backend/target/
 !.mvn/wrapper/maven-wrapper.jar
 *.class
 *.jar
+!apps/mobile/android/gradle/wrapper/gradle-wrapper.jar
 *.war
 *.ear
 hs_err_pid*
@@ -63,6 +64,8 @@ npm-debug.log*
 # === ESP-IDF Firmware & Sensitive Backups ===
 firmware/robot/build/
 firmware/robot/sdkconfig
+firmware/iot-nodes/*/sdkconfig
+firmware/iot-nodes/*/sdkconfig.old
 firmware/robot/sdkconfig.old
 firmware/robot/managed_components/
 backups/
@@ -75,6 +78,14 @@ apps/mobile/.flutter-plugins
 apps/mobile/.flutter-plugins-dependencies
 apps/mobile/.packages
 apps/mobile/build/
+apps/mobile/android/local.properties
+apps/mobile/android/.gradle/
+apps/mobile/android/.kotlin/
+apps/mobile/android/app/.cxx/
+apps/mobile/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+apps/mobile/android/key.properties
+*.jks
+*.keystore
 apps/mobile/ios/Pods/
 
 # === ESP-IDF / Embedded ===

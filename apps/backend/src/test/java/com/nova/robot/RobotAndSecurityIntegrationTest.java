@@ -253,9 +253,28 @@ class RobotAndSecurityIntegrationTest {
 
         awaitRobotField(ownerToken, robotId, "status", "ONLINE");
 
-        // 4. Robot sends HEARTBEAT -> emotionState updates
-        session.sendMessage(new TextMessage("{\"type\":\"HEARTBEAT\",\"state\":\"LISTENING\"}"));
-        awaitRobotField(ownerToken, robotId, "emotionState", "LISTENING");
+        // 4. The Digital Twin receives a change event and can immediately refetch committed state.
+        BlockingQueue<String> events = new LinkedBlockingQueue<>();
+        WebSocketHttpHeaders clientHeaders = new WebSocketHttpHeaders();
+        clientHeaders.setBearerAuth(ownerToken);
+        try (WebSocketSession browser = wsClient.execute(new TextWebSocketHandler() {
+            @Override
+            protected void handleTextMessage(WebSocketSession client, TextMessage message) {
+                events.add(message.getPayload());
+            }
+        }, clientHeaders, wsUri.resolve("/ws/client")).get(5, TimeUnit.SECONDS)) {
+            assertThat(browser.isOpen()).isTrue();
+            session.sendMessage(new TextMessage("{\"type\":\"HEARTBEAT\",\"state\":\"LISTENING\"}"));
+            String update = events.poll(5, TimeUnit.SECONDS);
+            assertThat(update).isNotNull();
+            JsonNode event = objectMapper.readTree(update);
+            assertThat(event.get("eventType").asText()).isEqualTo("ROBOT_EMOTION_CHANGED");
+            assertThat(event.get("payload").get("robotId").asText()).isEqualTo(robotId);
+            assertThat(event.get("payload").get("state").asText()).isEqualTo("LISTENING");
+            mockMvc.perform(get("/api/v1/robots/" + robotId).header("Authorization", "Bearer " + ownerToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.emotionState").value("LISTENING"));
+        }
 
         // 5. Backend pushes SET_VOLUME & SET_BRIGHTNESS; robot sends SUCCESS / FAILED ACK
         mockMvc.perform(

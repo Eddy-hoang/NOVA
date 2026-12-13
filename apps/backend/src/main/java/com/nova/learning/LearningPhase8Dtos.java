@@ -51,7 +51,7 @@ public final class LearningPhase8Dtos {
     public record GenerateQuizRequest(
             @NotBlank @Size(min = 1, max = 200) String topic,
             @Size(max = 24) String difficulty,
-            @Min(1) @Max(20) Integer questionCount,
+            @Min(1) @Max(10) Integer questionCount,
             @Size(max = 20000) String sourceText,
             Boolean useRag) {}
 
@@ -93,7 +93,7 @@ public final class LearningPhase8Dtos {
 
     public record GenerateFlashcardDeckRequest(
             @NotBlank @Size(min = 1, max = 200) String topic,
-            @Min(1) @Max(30) Integer cardCount,
+            @Min(1) @Max(15) Integer cardCount,
             @Size(max = 20000) String sourceText,
             Boolean useRag) {}
 

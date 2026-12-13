@@ -30,6 +30,14 @@ def _sanitize_gemini_schema(schema: dict[str, Any]) -> dict[str, Any]:
     for k, v in schema.items():
         if k in {"$schema", "title", "additionalProperties", "default"}:
             continue
+        if k == "properties" and isinstance(v, dict):
+            cleaned["properties"] = {
+                prop_name: _sanitize_gemini_schema(prop_schema)
+                if isinstance(prop_schema, dict)
+                else prop_schema
+                for prop_name, prop_schema in v.items()
+            }
+            continue
         if isinstance(v, dict):
             cleaned[k] = _sanitize_gemini_schema(v)
         elif isinstance(v, list):

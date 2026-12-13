@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import threading
 import time
 from pathlib import Path
@@ -83,6 +84,26 @@ class FasterWhisperSTTProvider(STTProvider):
                 ) from exc
             return self._model
 
+    @staticmethod
+    def _trim_silence(audio: np.ndarray, sample_rate: int = 16000) -> np.ndarray:
+        """Trim leading/trailing silence above noise floor, keeping 200ms padding."""
+        if audio.size < sample_rate // 2:
+            return audio
+        abs_audio = np.abs(audio)
+        peak = float(np.max(abs_audio))
+        if peak <= 0.0:
+            return audio
+        thresh = max(0.015, peak * 0.12)
+        active = np.where(abs_audio >= thresh)[0]
+        if active.size == 0:
+            return audio
+        pad = int(0.2 * sample_rate)
+        start = max(0, int(active[0]) - pad)
+        end = min(int(audio.size), int(active[-1]) + pad)
+        if end - start < sample_rate // 4:
+            return audio
+        return audio[start:end]
+
     async def transcribe(
         self,
         *,
@@ -113,14 +134,30 @@ class FasterWhisperSTTProvider(STTProvider):
                 latency_ms=int((time.perf_counter() - t0) * 1000),
             )
 
+        trimmed = self._trim_silence(audio_float32)
+
         def _run_sync() -> tuple[str, float]:
             model = self._get_or_load_model()
-            segments, _info = model.transcribe(
-                audio_float32,
-                language=language_hint or "vi",
-                vad_filter=False,
-                beam_size=1,
+            lang = language_hint or "vi"
+            transcribe_kwargs: dict[str, Any] = {
+                "language": lang,
+                "vad_filter": False,
+                "beam_size": 3,
+            }
+            sig = inspect.signature(model.transcribe)
+            has_var_kw = any(
+                p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
             )
+            if has_var_kw or "condition_on_previous_text" in sig.parameters:
+                transcribe_kwargs["condition_on_previous_text"] = False
+            if has_var_kw or "no_speech_threshold" in sig.parameters:
+                transcribe_kwargs["no_speech_threshold"] = 0.6
+            if lang.lower().startswith("vi") and (has_var_kw or "initial_prompt" in sig.parameters):
+                transcribe_kwargs["initial_prompt"] = (
+                    "Xin chào NOVA. Bật đèn học, tắt đèn học, kiểm tra trạng thái robot, "
+                    "đặt âm lượng, bắt đầu Pomodoro."
+                )
+            segments, _info = model.transcribe(trimmed, **transcribe_kwargs)
             collected = list(segments)
             text = " ".join(seg.text.strip() for seg in collected if seg.text).strip()
             return text, (0.92 if text else 0.0)

@@ -62,8 +62,8 @@ public class LearningPhase8Service {
     private static final int MAX_TUTOR_HISTORY_TURNS = 12;
     private static final int DEFAULT_QUIZ_COUNT = 5;
     private static final int DEFAULT_CARD_COUNT = 6;
-    private static final Set<String> ALLOWED_LEVELS = Set.of("beginner", "intermediate", "advanced");
-    private static final Set<String> ALLOWED_DIFFICULTIES = Set.of("easy", "medium", "hard");
+    private static final Set<String> ALLOWED_LEVELS = Set.of("BEGINNER", "INTERMEDIATE", "ADVANCED");
+    private static final Set<String> ALLOWED_DIFFICULTIES = Set.of("EASY", "MEDIUM", "HARD");
 
     private final TutorSessionRepository tutorSessionRepository;
     private final QuizRepository quizRepository;
@@ -262,7 +262,7 @@ public class LearningPhase8Service {
                         : truncate("Quiz: " + topic, 200);
         String persistedDifficulty =
                 aiRes.difficulty() != null && !aiRes.difficulty().isBlank()
-                        ? truncate(aiRes.difficulty().trim().toLowerCase(Locale.ROOT), 24)
+                        ? truncate(aiRes.difficulty().trim().toUpperCase(Locale.ROOT), 24)
                         : difficulty;
 
         Quiz saved =
@@ -716,32 +716,32 @@ public class LearningPhase8Service {
 
     private static String normalizeLevel(String raw) {
         if (raw == null || raw.isBlank()) {
-            return "intermediate";
+            return "INTERMEDIATE";
         }
-        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        String normalized = raw.trim().toUpperCase(Locale.ROOT);
         if (!ALLOWED_LEVELS.contains(normalized)) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "INVALID_TUTOR_LEVEL",
                     "Invalid Tutor Level",
                     "validation-failed",
-                    "level must be one of beginner, intermediate, advanced.");
+                    "level must be one of BEGINNER, INTERMEDIATE, ADVANCED.");
         }
         return normalized;
     }
 
     private static String normalizeDifficulty(String raw) {
         if (raw == null || raw.isBlank()) {
-            return "medium";
+            return "MEDIUM";
         }
-        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        String normalized = raw.trim().toUpperCase(Locale.ROOT);
         if (!ALLOWED_DIFFICULTIES.contains(normalized)) {
             throw new ApiException(
                     HttpStatus.BAD_REQUEST,
                     "INVALID_QUIZ_DIFFICULTY",
                     "Invalid Quiz Difficulty",
                     "validation-failed",
-                    "difficulty must be one of easy, medium, hard.");
+                    "difficulty must be one of EASY, MEDIUM, HARD.");
         }
         return normalized;
     }

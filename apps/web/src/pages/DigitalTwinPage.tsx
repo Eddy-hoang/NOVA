@@ -214,6 +214,7 @@ export function DigitalTwinPage() {
 
     const faceTexture = new THREE.CanvasTexture(faceCanvas);
     faceTexture.colorSpace = THREE.SRGBColorSpace;
+    faceTexture.flipY = false;
     faceTextureRef.current = faceTexture;
 
     const loader = new GLTFLoader();

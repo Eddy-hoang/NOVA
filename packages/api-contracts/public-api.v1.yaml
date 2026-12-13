@@ -2911,7 +2911,7 @@ components:
           maxLength: 2000
         level:
           type: [string, 'null']
-          enum: [beginner, intermediate, advanced, null]
+          enum: [BEGINNER, INTERMEDIATE, ADVANCED, beginner, intermediate, advanced, null]
         useRag:
           type: [boolean, 'null']
           default: true
@@ -2953,11 +2953,11 @@ components:
           maxLength: 200
         difficulty:
           type: [string, 'null']
-          enum: [easy, medium, hard, null]
+          enum: [EASY, MEDIUM, HARD, easy, medium, hard, null]
         questionCount:
           type: [integer, 'null']
           minimum: 1
-          maximum: 20
+          maximum: 10
         sourceText:
           type: [string, 'null']
           maxLength: 20000
@@ -3069,7 +3069,7 @@ components:
         cardCount:
           type: [integer, 'null']
           minimum: 1
-          maximum: 30
+          maximum: 15
         sourceText:
           type: [string, 'null']
           maxLength: 20000

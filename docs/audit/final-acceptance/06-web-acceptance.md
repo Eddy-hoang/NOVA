@@ -18,4 +18,4 @@
 
 Các route dưới /app cần AuthProvider/RequireAuth. Trình xử lý lỗi Problem Details được dùng ở client; bằng chứng từng luồng tập trung ở Vitest và Java. Thiết kế responsive và theme có mã, chưa có ma trận browser/thiết bị đầy đủ. Ảnh chạy thực nếu có nằm trong evidence và nhãn gắn với loại dữ liệu. [Router](../../../apps/web/src/App.tsx) · [Test Web](../../../apps/web/src/__tests__) · [Evidence](evidence/results.md)
 
-Hai điểm dễ gây hiểu nhầm khi demo. Sidebar đang ghi cố định `v1.0 RC` dù quyết định release là HOLD. Màn Quiz có UI, nhưng tạo quiz qua Java → FastAPI trả 400 trong audit live. [Sidebar](../../../apps/web/src/components/AppLayout.tsx:119) · [Quiz live](09-learning-acceptance.md)
+Hai điểm dễ gây hiểu nhầm khi demo. Sidebar đang ghi cố định `v1.0 RC` dù quyết định release là HOLD. Màn Quiz có UI, nhưng tạo quiz qua Java → FastAPI trả 400 trong audit live. [Sidebar](../../../apps/web/src/components/AppLayout.tsx#L119) · [Quiz live](09-learning-acceptance.md)

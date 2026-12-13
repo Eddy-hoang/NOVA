@@ -13,7 +13,7 @@
   - PSRAM: **8 MB Octal PSRAM** (`AP 64Mbit`, Speed `80MHz`), chiếm các chân nội bộ `GPIO35`, `GPIO36`, `GPIO37` — **TUYỆT ĐỐI KHÔNG dùng 3 chân này cho ngoại vi ngoài**.
 - **Firmware hiện có trên bo (Observed Read-Only):** `xiaozhi v2.5.3` (built with `ESP-IDF v6.1`, Oct 31 2026). Cần đánh giá sao lưu 16MB Flash trước khi ghi đè ở Phase 4.
 
-> Xem thêm sơ đồ chân chi tiết (bao gồm bảng chân do người dùng báo cáo cho `INMP441`, `MAX98357A`, `SPI LCD` và `OV3660`) tại [esp32-s3-n16r8-cam-pinmap.md](../../hardware/pin-mapping/esp32-s3-n16r8-cam-pinmap.md), [hardware-verification-checklist.md](hardware-verification-checklist.md) và [hardware-test-plan.md](hardware-test-plan.md).
+> Xem thêm bộ thông số datasheet chính thức của bo kit thực tế (carrier board `41.1 × 77.2 mm`, LCD `1.54TFT-SPI-ST7789 Ver:1.1`, `INMP441`, `MAX98357A`, loa `3010` 8Ω 2W, mạch nguồn pin 5V, camera `OV3660-21`) tại [hardware-kit-datasheet.md](./hardware-kit-datasheet.md), cũng như [esp32-s3-n16r8-cam-pinmap.md](../../hardware/pin-mapping/esp32-s3-n16r8-cam-pinmap.md), [hardware-verification-checklist.md](hardware-verification-checklist.md) và [hardware-test-plan.md](hardware-test-plan.md).
 
 ---
 

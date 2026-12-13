@@ -15,17 +15,17 @@
  *   - Reserved internal Quad Flash pins:  GPIO26..GPIO32 (DO NOT USE)
  */
 
-/* --- INMP441 I2S Microphone (Reported & matched bread-compact-wifi-s3cam) --- */
+/* --- INMP441 I2S Microphone (Verified manufacturer pinout; L/R shorted to GND = Left channel; EOL replacement MEMS chip compatible) --- */
 #define NOVA_PIN_MIC_WS         1
 #define NOVA_PIN_MIC_SCK        2
 #define NOVA_PIN_MIC_SD         42
 
-/* --- MAX98357A I2S Speaker Amplifier (Reported & matched) --- */
+/* --- MAX98357A I2S Speaker Amplifier + 3010/3013 8-ohm 2W Speaker (Vin=3V3, SD shorted to Vin=always enabled; keep vol moderate on 450mA battery boost) --- */
 #define NOVA_PIN_SPK_DIN        39
 #define NOVA_PIN_SPK_BCLK       40
 #define NOVA_PIN_SPK_LRC        41
 
-/* --- SPI LCD (Reported & matched; USB-CDC/JTAG disabled in sdkconfig.defaults) --- */
+/* --- 1.54TFT-SPI-ST7789 Ver:1.1 240x240 4-wire SPI LCD (Verified manufacturer pinout; USB-CDC/JTAG disabled in sdkconfig.defaults) --- */
 #define NOVA_PIN_LCD_SCLK       19   /* Shares ESP32-S3 USB_D-; safe because CH343 handles UART0 */
 #define NOVA_PIN_LCD_MOSI       20   /* Shares ESP32-S3 USB_D+; safe because CH343 handles UART0 */
 #define NOVA_PIN_LCD_RST        21

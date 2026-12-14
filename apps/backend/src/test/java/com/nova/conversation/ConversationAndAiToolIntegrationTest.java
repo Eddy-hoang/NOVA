@@ -1,6 +1,7 @@
 package com.nova.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -489,6 +490,29 @@ class ConversationAndAiToolIntegrationTest {
                 .andExpect(jsonPath("$.transcript").value("Xin chào NOVA"))
                 .andExpect(jsonPath("$.assistantReply").isNotEmpty())
                 .andExpect(jsonPath("$.audioBase64").isNotEmpty());
+    }
+
+    @Test
+    @Order(50)
+    void deleteConversationEnforcesOwnershipAndCascadesMessages() throws Exception {
+        UserSession ownerA = registerUser("conv-del-a@nova.local");
+        UserSession ownerB = registerUser("conv-del-b@nova.local");
+        UUID conv = createConversation(ownerA, "Disposable Session");
+
+        mockMvc.perform(
+                        delete("/api/v1/conversations/" + conv)
+                                .header("Authorization", "Bearer " + ownerB.token()))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(
+                        delete("/api/v1/conversations/" + conv)
+                                .header("Authorization", "Bearer " + ownerA.token()))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(
+                        get("/api/v1/conversations/" + conv + "/messages")
+                                .header("Authorization", "Bearer " + ownerA.token()))
+                .andExpect(status().isNotFound());
     }
 
     @Test

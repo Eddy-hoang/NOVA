@@ -1,7 +1,9 @@
 package com.nova.iot;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -233,5 +235,44 @@ class IotCommandIntegrationTest {
         iotDeviceService.handleMqttLwt(owner.tenantId(), deviceId);
         assertThat(deviceRepository.findById(deviceId).orElseThrow().getConnectivityStatus())
                 .isEqualTo("OFFLINE");
+
+        // 8. Command history, device update (PATCH), cross-tenant 403, and delete (DELETE)
+        mockMvc.perform(
+                        get("/api/v1/devices/" + deviceId + "/commands")
+                                .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].commandId").value(commandId.toString()))
+                .andExpect(jsonPath("$.items[0].action").value("TURN_ON"))
+                .andExpect(jsonPath("$.items[0].status").value("ACKNOWLEDGED"));
+
+        mockMvc.perform(
+                        patch("/api/v1/devices/" + deviceId)
+                                .header("Authorization", "Bearer " + attacker.accessToken())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Hijacked\",\"roomName\":\"Bad\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("IOT_FORBIDDEN"));
+
+        mockMvc.perform(
+                        patch("/api/v1/devices/" + deviceId)
+                                .header("Authorization", "Bearer " + owner.accessToken())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Bedroom Lamp\",\"roomName\":\"Bedroom\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Bedroom Lamp"))
+                .andExpect(jsonPath("$.roomName").value("Bedroom"));
+
+        mockMvc.perform(
+                        delete("/api/v1/devices/" + deviceId)
+                                .header("Authorization", "Bearer " + attacker.accessToken()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("IOT_FORBIDDEN"));
+
+        mockMvc.perform(
+                        delete("/api/v1/devices/" + deviceId)
+                                .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isNoContent());
+
+        assertThat(deviceRepository.findById(deviceId)).isEmpty();
     }
 }

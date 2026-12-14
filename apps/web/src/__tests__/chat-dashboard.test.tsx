@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -333,5 +333,130 @@ describe("Dashboard, AI Chat Tool Badges, RFC 9457 & WAV Recorder", () => {
       expect(screen.getByText("CAM")).toBeInTheDocument();
       unmount();
     }
+  });
+
+  it("provides scrollable chat and session containers, session search, quick prompt chips, and deletes a conversation", async () => {
+    const sentPrompts: string[] = [];
+    const deletedConversationIds: string[] = [];
+    let conversationsStore = [
+      {
+        id: "conv-1",
+        title: "NOVA Physical Robot",
+        createdAt: "2026-12-14T10:00:00Z",
+        updatedAt: "2026-12-14T10:01:00Z",
+      },
+      {
+        id: "conv-2",
+        title: "Pomodoro Focus",
+        createdAt: "2026-12-14T09:00:00Z",
+        updatedAt: "2026-12-14T09:10:00Z",
+      },
+    ];
+    const messagesStore = [
+      {
+        id: "m0",
+        role: "assistant",
+        content: "Xin chào! Bạn cần giúp gì?",
+        createdAt: "2026-12-14T10:00:00Z",
+      },
+    ];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      const method = init?.method ?? "GET";
+
+      if (url.endsWith("/auth/refresh")) {
+        return jsonResponse({
+          accessToken: "jwt-access",
+          refreshToken: "refresh-2",
+          tokenType: "Bearer",
+          expiresInSeconds: 900,
+        });
+      }
+      if (url.endsWith("/users/me")) {
+        return jsonResponse({
+          id: "u1",
+          tenantId: "t1",
+          email: "eddy@nova.local",
+          displayName: "Eddy",
+          roles: ["ROLE_USER"],
+        });
+      }
+      if (url.endsWith("/conversations") && method === "GET") {
+        return jsonResponse({ items: conversationsStore });
+      }
+      if (url.endsWith("/conversations/conv-2") && method === "DELETE") {
+        deletedConversationIds.push("conv-2");
+        conversationsStore = conversationsStore.filter((c) => c.id !== "conv-2");
+        return new Response(null, { status: 204 });
+      }
+      if (url.endsWith("/conversations/conv-1/messages") && method === "GET") {
+        return jsonResponse({ items: [...messagesStore] });
+      }
+      if (url.endsWith("/conversations/conv-1/messages") && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        sentPrompts.push(body.content);
+        messagesStore.push({
+          id: "m1-user",
+          role: "user",
+          content: body.content,
+          createdAt: "2026-12-14T10:02:00Z",
+        });
+        messagesStore.push({
+          id: "m1-assistant",
+          role: "assistant",
+          content: "Đã bắt đầu phiên Pomodoro 25 phút.",
+          createdAt: "2026-12-14T10:02:01Z",
+        });
+        return jsonResponse({
+          messageId: "m1-assistant",
+          conversationId: "conv-1",
+          assistantReply: "Đã bắt đầu phiên Pomodoro 25 phút.",
+          executedTools: [],
+          provider: "gemini",
+          simulated: false,
+          createdAt: "2026-12-14T10:02:01Z",
+        });
+      }
+      return jsonResponse({}, 404);
+    });
+
+    const user = userEvent.setup();
+    renderAuthenticated("/app/chat");
+
+    const chatScroll = await screen.findByTestId("chat-messages-scroll");
+    expect(chatScroll.className).toContain("overflow-y-auto");
+    const sessionsScroll = screen.getByTestId("conversations-scroll");
+    expect(sessionsScroll.className).toContain("overflow-y-auto");
+
+    // Search sessions filters out non-matching session in sidebar list
+    const searchInput = await screen.findByLabelText("Search conversations");
+    await user.type(searchInput, "Pomodoro");
+    expect(within(sessionsScroll).getByText("Pomodoro Focus")).toBeInTheDocument();
+    expect(
+      within(sessionsScroll).queryByText("NOVA Physical Robot")
+    ).not.toBeInTheDocument();
+
+    // Quick prompt chip sends message directly
+    await user.click(
+      screen.getByRole("button", { name: "Bắt đầu Pomodoro 25 phút" })
+    );
+    await waitFor(() => {
+      expect(sentPrompts).toEqual(["Bắt đầu Pomodoro 25 phút"]);
+    });
+
+    // Delete "Pomodoro Focus" conversation
+    await user.click(
+      screen.getByRole("button", { name: "Delete conversation Pomodoro Focus" })
+    );
+    await user.click(screen.getByRole("button", { name: /confirm delete/i }));
+    await waitFor(() => {
+      expect(deletedConversationIds).toEqual(["conv-2"]);
+    });
+    await waitFor(() => {
+      expect(
+        within(sessionsScroll).queryByText("Pomodoro Focus")
+      ).not.toBeInTheDocument();
+    });
   });
 });

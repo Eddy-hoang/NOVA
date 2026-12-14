@@ -1,5 +1,6 @@
 package com.nova.iot;
 
+import com.nova.iot.IotDeviceService.DeviceCommandHistoryItem;
 import com.nova.iot.IotDeviceService.DeviceCommandResponse;
 import com.nova.iot.IotDeviceService.IotDeviceDto;
 import com.nova.iot.IotDeviceService.IotDevicePageResponse;
@@ -8,6 +9,7 @@ import com.nova.security.CurrentUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -15,7 +17,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -68,6 +72,32 @@ public class IotDeviceController {
         return iotDeviceService.getDevice(user.tenantId(), deviceId);
     }
 
+    @PatchMapping("/{deviceId}")
+    public IotDeviceDto updateDevice(
+            Authentication authentication,
+            @PathVariable UUID deviceId,
+            @Valid @RequestBody UpdateIotDeviceRequest request) {
+        CurrentUser user = CurrentUser.from(authentication);
+        return iotDeviceService.updateDevice(
+                user.tenantId(), user.userId(), deviceId, request.name(), request.roomName());
+    }
+
+    @DeleteMapping("/{deviceId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteDevice(Authentication authentication, @PathVariable UUID deviceId) {
+        CurrentUser user = CurrentUser.from(authentication);
+        iotDeviceService.deleteDevice(user.tenantId(), user.userId(), deviceId);
+    }
+
+    @GetMapping("/{deviceId}/commands")
+    public Map<String, List<DeviceCommandHistoryItem>> listCommands(
+            Authentication authentication, @PathVariable UUID deviceId) {
+        CurrentUser user = CurrentUser.from(authentication);
+        return Map.of(
+                "items",
+                iotDeviceService.listDeviceCommands(user.tenantId(), user.userId(), deviceId));
+    }
+
     @GetMapping("/{deviceId}/telemetry")
     public List<TelemetryPoint> getTelemetry(Authentication authentication, @PathVariable UUID deviceId) {
         CurrentUser user = CurrentUser.from(authentication);
@@ -105,6 +135,10 @@ public class IotDeviceController {
             @NotBlank String name,
             @NotBlank @Pattern(regexp = "LIGHT|FAN|PLUG|SENSOR") String deviceType,
             String roomName) {}
+
+    public record UpdateIotDeviceRequest(
+            @Size(max = 100) String name,
+            @Size(max = 64) String roomName) {}
 
     public record DeviceCommandRequest(
             @NotBlank @Pattern(regexp = "TURN_ON|TURN_OFF|SET_BRIGHTNESS|SET_SPEED|SYNC_STATE")

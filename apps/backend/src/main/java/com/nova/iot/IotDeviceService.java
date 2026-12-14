@@ -104,6 +104,86 @@ public class IotDeviceService {
         return toDto(device);
     }
 
+    @Transactional
+    public IotDeviceDto updateDevice(
+            UUID tenantId, UUID userId, UUID deviceId, String name, String roomName) {
+        IotDevice device = requireOwnedDevice(tenantId, userId, deviceId, "IOT_DEVICE_UPDATE");
+        if (name != null && !name.isBlank()) {
+            device.setName(name.trim());
+        }
+        if (roomName != null) {
+            device.setRoomName(roomName.isBlank() ? null : roomName.trim());
+        }
+        IotDevice saved = deviceRepository.save(device);
+        auditService.record(
+                tenantId,
+                userId,
+                "USER",
+                "IOT_DEVICE_UPDATED",
+                "IOT_DEVICE",
+                saved.getId(),
+                "SUCCESS",
+                Map.of(
+                        "name", saved.getName(),
+                        "roomName", saved.getRoomName() != null ? saved.getRoomName() : ""));
+        eventPublisher.publishEvent(
+                new TenantRealtimeEvent(
+                        tenantId,
+                        "DEVICE_STATE_UPDATED",
+                        Map.of(
+                                "deviceId", saved.getId().toString(),
+                                "name", saved.getName())));
+        return toDto(saved);
+    }
+
+    @Transactional
+    public void deleteDevice(UUID tenantId, UUID userId, UUID deviceId) {
+        IotDevice device = requireOwnedDevice(tenantId, userId, deviceId, "IOT_DEVICE_DELETE");
+        String code = device.getDeviceCode();
+        deviceRepository.delete(device);
+        auditService.record(
+                tenantId,
+                userId,
+                "USER",
+                "IOT_DEVICE_DELETED",
+                "IOT_DEVICE",
+                deviceId,
+                "SUCCESS",
+                Map.of("deviceCode", code));
+        eventPublisher.publishEvent(
+                new TenantRealtimeEvent(
+                        tenantId,
+                        "DEVICE_DELETED",
+                        Map.of("deviceId", deviceId.toString(), "deviceCode", code)));
+    }
+
+    @Transactional(readOnly = true)
+    public List<DeviceCommandHistoryItem> listDeviceCommands(
+            UUID tenantId, UUID userId, UUID deviceId) {
+        requireOwnedDevice(tenantId, userId, deviceId, "IOT_COMMAND_HISTORY");
+        return commandRepository
+                .findTop20ByTenantIdAndDeviceIdOrderByCreatedAtDesc(tenantId, deviceId)
+                .stream()
+                .map(
+                        cmd -> {
+                            Map<String, Object> params = Map.of();
+                            try {
+                                params =
+                                        objectMapper.readValue(cmd.getParameters(), Map.class);
+                            } catch (Exception ignored) {
+                            }
+                            return new DeviceCommandHistoryItem(
+                                    cmd.getId(),
+                                    cmd.getDeviceId(),
+                                    cmd.getAction(),
+                                    params,
+                                    cmd.getStatus(),
+                                    cmd.getCreatedAt(),
+                                    cmd.getAcknowledgedAt());
+                        })
+                .toList();
+    }
+
     @Transactional(readOnly = true)
     public List<TelemetryPoint> getTelemetry(UUID tenantId, UUID userId, UUID deviceId) {
         requireOwnedDevice(tenantId, userId, deviceId, "IOT_TELEMETRY_READ");
@@ -413,8 +493,10 @@ public class IotDeviceService {
                 device.getDeviceCode(),
                 device.getName(),
                 device.getDeviceType(),
+                device.getRoomName(),
                 device.getConnectivityStatus(),
-                stateMap);
+                stateMap,
+                device.getLastSeenAt());
     }
 
     private static DeviceCommandResponse toCommandResponse(DeviceCommand cmd) {
@@ -435,12 +517,23 @@ public class IotDeviceService {
             String deviceCode,
             String name,
             String deviceType,
+            String roomName,
             String connectivityStatus,
-            Map<String, Object> currentState) {}
+            Map<String, Object> currentState,
+            Instant lastSeenAt) {}
 
     public record IotDevicePageResponse(
             List<IotDeviceDto> items, int page, int size, long totalElements, int totalPages) {}
 
     public record DeviceCommandResponse(
             UUID commandId, UUID deviceId, String status, Instant dispatchedAt) {}
+
+    public record DeviceCommandHistoryItem(
+            UUID commandId,
+            UUID deviceId,
+            String action,
+            Map<String, Object> parameters,
+            String status,
+            Instant dispatchedAt,
+            Instant acknowledgedAt) {}
 }

@@ -1,6 +1,7 @@
 package com.nova.robot;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -9,8 +10,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -68,6 +72,8 @@ class RobotAndSecurityIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
+    @Autowired private RobotService robotService;
+    @Autowired private RobotRepository robotRepository;
     @LocalServerPort private int port;
 
     private String registerAndToken(String email) throws Exception {
@@ -346,6 +352,165 @@ class RobotAndSecurityIntegrationTest {
         session.close();
         assertThat(validClosed.get(5, TimeUnit.SECONDS)).isNotNull();
         awaitRobotField(ownerToken, robotId, "status", "OFFLINE");
+    }
+
+    @Test
+    void staleOnlineRobotReportsOfflineAndWatchdogPersistsCleanupPreservingLastSeen()
+            throws Exception {
+        String ownerToken = registerAndToken("stale-owner@nova.local");
+        MvcResult pairRes =
+                mockMvc.perform(
+                                post("/api/v1/robots/pairing-tokens")
+                                        .header("Authorization", "Bearer " + ownerToken))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String code =
+                objectMapper
+                        .readTree(pairRes.getResponse().getContentAsString())
+                        .get("pairingCode")
+                        .asText();
+
+        MvcResult provRes =
+                mockMvc.perform(
+                                post("/api/v1/robots/provision")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"hardwareUid\":\"stale-sim-001\",\"pairingCode\":\""
+                                                        + code
+                                                        + "\",\"firmwareVersion\":\"sim-2.0.0\",\"name\":\"NOVA Desk Robot Sim\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        UUID robotId =
+                UUID.fromString(
+                        objectMapper
+                                .readTree(provRes.getResponse().getContentAsString())
+                                .get("robotId")
+                                .asText());
+
+        // Simulate a robot left ONLINE 20 hours ago from a crashed/stopped session
+        Instant twentyHoursAgo = Instant.now().minus(Duration.ofHours(20));
+        Robot stale = robotRepository.findById(robotId).orElseThrow();
+        stale.setStatus("ONLINE");
+        stale.setLastSeenAt(twentyHoursAgo);
+        robotRepository.save(stale);
+
+        // Read-time guard immediately returns OFFLINE (never falsely claims ONLINE)
+        mockMvc.perform(
+                        get("/api/v1/robots/" + robotId)
+                                .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OFFLINE"));
+
+        // Watchdog / startup cleanup persists OFFLINE in DB while preserving original lastSeenAt
+        robotService.evictStaleOnlineRobots();
+        Robot cleaned = robotRepository.findById(robotId).orElseThrow();
+        assertThat(cleaned.getStatus()).isEqualTo("OFFLINE");
+        assertThat(cleaned.getLastSeenAt()).isCloseTo(twentyHoursAgo, org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.SECONDS));
+
+        // Freshly online robot stays ONLINE during watchdog sweep
+        robotService.markOnline(cleaned.getTenantId(), robotId);
+        robotService.evictStaleOnlineRobots();
+        assertThat(robotRepository.findById(robotId).orElseThrow().getStatus()).isEqualTo("ONLINE");
+
+        // Startup cleanup resets left-over ONLINE rows without an open WebSocket session
+        robotService.resetStaleOnlineRobotsOnStartup();
+        assertThat(robotRepository.findById(robotId).orElseThrow().getStatus()).isEqualTo("OFFLINE");
+    }
+
+    @Test
+    void renameAndDeleteRobotEnforcesTenantIsolationAndRevokesToken() throws Exception {
+        String ownerToken = registerAndToken("manage-owner@nova.local");
+        String otherToken = registerAndToken("manage-other@nova.local");
+
+        MvcResult pairRes =
+                mockMvc.perform(
+                                post("/api/v1/robots/pairing-tokens")
+                                        .header("Authorization", "Bearer " + ownerToken))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String code =
+                objectMapper
+                        .readTree(pairRes.getResponse().getContentAsString())
+                        .get("pairingCode")
+                        .asText();
+
+        MvcResult provRes =
+                mockMvc.perform(
+                                post("/api/v1/robots/provision")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"hardwareUid\":\"manage-esp32-001\",\"pairingCode\":\""
+                                                        + code
+                                                        + "\",\"firmwareVersion\":\"0.1.0\",\"name\":\"NOVA Desk Robot\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        JsonNode provJson = objectMapper.readTree(provRes.getResponse().getContentAsString());
+        String robotId = provJson.get("robotId").asText();
+        String deviceToken = provJson.get("deviceToken").asText();
+
+        // Cross-tenant rename must be rejected with 404
+        mockMvc.perform(
+                        patch("/api/v1/robots/" + robotId)
+                                .header("Authorization", "Bearer " + otherToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"Hijacked Bot\"}"))
+                .andExpect(status().isNotFound());
+
+        // Owner rename succeeds and records ROBOT_UPDATED event
+        mockMvc.perform(
+                        patch("/api/v1/robots/" + robotId)
+                                .header("Authorization", "Bearer " + ownerToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"name\":\"  NOVA Study Buddy  \"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("NOVA Study Buddy"));
+
+        mockMvc.perform(
+                        get("/api/v1/robots/" + robotId + "/events")
+                                .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].eventType").value("ROBOT_UPDATED"));
+
+        // Cross-tenant delete must be rejected with 404
+        mockMvc.perform(
+                        delete("/api/v1/robots/" + robotId)
+                                .header("Authorization", "Bearer " + otherToken))
+                .andExpect(status().isNotFound());
+
+        // Owner delete succeeds, removes robot, and revokes deviceToken
+        mockMvc.perform(
+                        delete("/api/v1/robots/" + robotId)
+                                .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(
+                        get("/api/v1/robots/" + robotId)
+                                .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isNotFound());
+
+        assertThat(robotService.authenticateDeviceToken(deviceToken)).isEmpty();
+
+        // Hardware UID can be re-provisioned cleanly with a fresh pairing code
+        MvcResult pair2 =
+                mockMvc.perform(
+                                post("/api/v1/robots/pairing-tokens")
+                                        .header("Authorization", "Bearer " + otherToken))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String code2 =
+                objectMapper
+                        .readTree(pair2.getResponse().getContentAsString())
+                        .get("pairingCode")
+                        .asText();
+        mockMvc.perform(
+                        post("/api/v1/robots/provision")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        "{\"hardwareUid\":\"manage-esp32-001\",\"pairingCode\":\""
+                                                + code2
+                                                + "\",\"firmwareVersion\":\"0.1.0\",\"name\":\"NOVA Rebound\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.robotId").isNotEmpty());
     }
 
     private void awaitRobotField(String ownerToken, String robotId, String field, String expected)

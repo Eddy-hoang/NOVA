@@ -17,11 +17,13 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -60,6 +62,22 @@ public class RobotController {
     public RobotDto get(Authentication authentication, @PathVariable UUID robotId) {
         CurrentUser user = CurrentUser.from(authentication);
         return robotService.getRobot(user.tenantId(), robotId);
+    }
+
+    @PatchMapping("/{robotId}")
+    public RobotDto update(
+            Authentication authentication,
+            @PathVariable UUID robotId,
+            @Valid @RequestBody UpdateRobotRequest req) {
+        CurrentUser user = CurrentUser.from(authentication);
+        return robotService.updateRobot(user.tenantId(), user.userId(), robotId, req.name());
+    }
+
+    @DeleteMapping("/{robotId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(Authentication authentication, @PathVariable UUID robotId) {
+        CurrentUser user = CurrentUser.from(authentication);
+        robotService.deleteRobot(user.tenantId(), user.userId(), robotId);
     }
 
     @PostMapping("/pairing-tokens")
@@ -135,6 +153,8 @@ public class RobotController {
             @NotBlank String pairingCode,
             @NotBlank String firmwareVersion,
             String name) {}
+
+    public record UpdateRobotRequest(@NotBlank @Size(min = 1, max = 100) String name) {}
 
     public record UpdateSettingsRequest(
             @Min(0) @Max(100) Integer volume, @Min(0) @Max(100) Integer brightness) {}

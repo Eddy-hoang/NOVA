@@ -138,6 +138,21 @@ public class ConversationService {
         return toConversationDto(saved);
     }
 
+    @Transactional
+    public void deleteConversation(CurrentUser user, UUID conversationId) {
+        Conversation conv = requireOwnedConversation(user, conversationId);
+        conversationRepository.delete(conv);
+        auditService.record(
+                user.tenantId(),
+                user.userId(),
+                "USER",
+                "CONVERSATION_DELETED",
+                "CONVERSATION",
+                conversationId,
+                "SUCCESS",
+                Map.of("title", conv.getTitle()));
+    }
+
     @Transactional(readOnly = true)
     public ConversationMessageListResponse listMessages(CurrentUser user, UUID conversationId) {
         requireOwnedConversation(user, conversationId);

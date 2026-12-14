@@ -12,8 +12,11 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
@@ -21,6 +24,8 @@ import tools.jackson.databind.ObjectMapper;
 /** Manages robot pairing, credentials, settings, online/offline lifecycle, and tenant isolation. */
 @Service
 public class RobotService {
+
+    static final Duration HEARTBEAT_STALE_TIMEOUT = Duration.ofSeconds(90);
 
     private final RobotRepository robotRepository;
     private final DeviceCredentialRepository credentialRepository;
@@ -174,6 +179,61 @@ public class RobotService {
     }
 
     @Transactional
+    public RobotDto updateRobot(UUID tenantId, UUID userId, UUID robotId, String name) {
+        Robot robot = requireOwnedRobot(tenantId, robotId);
+        String trimmed = name.trim();
+        robot.setName(trimmed);
+        robotRepository.save(robot);
+
+        recordDeviceEvent(tenantId, robotId, "ROBOT_UPDATED", Map.of("name", trimmed));
+        auditService.record(
+                tenantId,
+                userId,
+                "USER",
+                "ROBOT_UPDATED",
+                "ROBOT",
+                robotId,
+                "SUCCESS",
+                Map.of("name", trimmed));
+        eventPublisher.publishEvent(
+                new TenantRealtimeEvent(
+                        tenantId,
+                        "ROBOT_UPDATED",
+                        Map.of("robotId", robotId.toString(), "name", trimmed)));
+        return toDto(robot);
+    }
+
+    @Transactional
+    public void deleteRobot(UUID tenantId, UUID userId, UUID robotId) {
+        Robot robot = requireOwnedRobot(tenantId, robotId);
+        RobotCommandPushGateway gateway = commandPushGateway.getIfAvailable();
+        if (gateway != null) {
+            gateway.closeSession(robotId, "robot_deleted");
+        }
+
+        credentialRepository.deleteByDeviceKindAndDeviceId("ROBOT", robotId);
+        eventRepository.deleteByTenantIdAndDeviceId(tenantId, robotId);
+        robotRepository.delete(robot);
+
+        auditService.record(
+                tenantId,
+                userId,
+                "USER",
+                "ROBOT_DELETED",
+                "ROBOT",
+                robotId,
+                "SUCCESS",
+                Map.of("hardwareUid", robot.getHardwareUid(), "name", robot.getName()));
+        eventPublisher.publishEvent(
+                new TenantRealtimeEvent(
+                        tenantId,
+                        "ROBOT_DELETED",
+                        Map.of(
+                                "robotId", robotId.toString(),
+                                "hardwareUid", robot.getHardwareUid())));
+    }
+
+    @Transactional
     public RobotDto updateSettings(
             UUID tenantId, UUID userId, UUID robotId, Integer volume, Integer brightness) {
         Robot robot = requireOwnedRobot(tenantId, robotId);
@@ -313,6 +373,54 @@ public class RobotService {
                 Map.of("commandId", commandId, "status", status));
     }
 
+    /** Reset any leftover ONLINE rows from a prior backend run where no live WS session exists. */
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void resetStaleOnlineRobotsOnStartup() {
+        RobotCommandPushGateway gateway = commandPushGateway.getIfAvailable();
+        for (Robot robot : robotRepository.findAllByStatus("ONLINE")) {
+            if (gateway != null && gateway.hasActiveSession(robot.getId())) {
+                continue;
+            }
+            robot.setStatus("OFFLINE");
+            robotRepository.save(robot);
+            recordDeviceEvent(
+                    robot.getTenantId(),
+                    robot.getId(),
+                    "ROBOT_DISCONNECTED",
+                    Map.of("status", "OFFLINE", "reason", "server_startup_cleanup"));
+        }
+    }
+
+    /** Periodically mark robots OFFLINE if heartbeats stop arriving (e.g. Wi-Fi or power drop). */
+    @Scheduled(fixedDelayString = "${nova.robot.stale-check-interval-ms:30000}")
+    @Transactional
+    public void evictStaleOnlineRobots() {
+        Instant cutoff = Instant.now().minus(HEARTBEAT_STALE_TIMEOUT);
+        RobotCommandPushGateway gateway = commandPushGateway.getIfAvailable();
+        for (Robot robot : robotRepository.findAllByStatus("ONLINE")) {
+            Instant seen = robot.getLastSeenAt();
+            if (seen != null && !seen.isBefore(cutoff)) {
+                continue;
+            }
+            robot.setStatus("OFFLINE");
+            robotRepository.save(robot);
+            if (gateway != null) {
+                gateway.closeSession(robot.getId(), "Heartbeat timeout");
+            }
+            recordDeviceEvent(
+                    robot.getTenantId(),
+                    robot.getId(),
+                    "ROBOT_DISCONNECTED",
+                    Map.of("status", "OFFLINE", "reason", "heartbeat_timeout"));
+            eventPublisher.publishEvent(
+                    new TenantRealtimeEvent(
+                            robot.getTenantId(),
+                            "ROBOT_EMOTION_CHANGED",
+                            Map.of("robotId", robot.getId().toString(), "status", "OFFLINE")));
+        }
+    }
+
     private Robot requireOwnedRobot(UUID tenantId, UUID robotId) {
         return robotRepository
                 .findByIdAndTenantId(robotId, tenantId)
@@ -347,12 +455,19 @@ public class RobotService {
     }
 
     private RobotDto toDto(Robot robot, DeviceSettings settings) {
+        String effectiveStatus = robot.getStatus();
+        if ("ONLINE".equals(effectiveStatus)) {
+            Instant seen = robot.getLastSeenAt();
+            if (seen == null || seen.isBefore(Instant.now().minus(HEARTBEAT_STALE_TIMEOUT))) {
+                effectiveStatus = "OFFLINE";
+            }
+        }
         return new RobotDto(
                 robot.getId(),
                 robot.getName(),
                 robot.getHardwareUid(),
                 robot.getFirmwareVersion(),
-                robot.getStatus(),
+                effectiveStatus,
                 robot.getEmotionState(),
                 settings.getVolume(),
                 settings.getBrightness(),

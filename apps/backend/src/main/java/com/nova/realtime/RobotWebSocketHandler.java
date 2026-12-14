@@ -79,9 +79,28 @@ public class RobotWebSocketHandler extends TextWebSocketHandler
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
         RobotAuthContext ctx = contextBySessionId.remove(session.getId());
-        if (ctx != null) {
-            activeByRobotId.remove(ctx.robotId(), session);
+        if (ctx != null && activeByRobotId.remove(ctx.robotId(), session)) {
             robotService.markOffline(ctx.tenantId(), ctx.robotId());
+        }
+    }
+
+    @Override
+    public boolean hasActiveSession(UUID robotId) {
+        WebSocketSession session = activeByRobotId.get(robotId);
+        return session != null && session.isOpen();
+    }
+
+    @Override
+    public void closeSession(UUID robotId, String reason) {
+        WebSocketSession session = activeByRobotId.remove(robotId);
+        if (session != null) {
+            contextBySessionId.remove(session.getId());
+            if (session.isOpen()) {
+                try {
+                    session.close(CloseStatus.GOING_AWAY.withReason(reason));
+                } catch (IOException ignored) {
+                }
+            }
         }
     }
 

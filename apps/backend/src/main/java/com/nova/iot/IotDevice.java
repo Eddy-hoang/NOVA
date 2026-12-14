@@ -75,6 +75,8 @@ public class IotDevice {
     public String getCurrentState() { return currentState; }
     public Instant getLastSeenAt() { return lastSeenAt; }
 
+    public void setName(String name) { this.name = name; }
+    public void setRoomName(String roomName) { this.roomName = roomName; }
     public void setConnectivityStatus(String connectivityStatus) { this.connectivityStatus = connectivityStatus; }
     public void setCurrentState(String currentState) { this.currentState = currentState != null ? currentState : "{}"; }
     public void setLastSeenAt(Instant lastSeenAt) { this.lastSeenAt = lastSeenAt; }

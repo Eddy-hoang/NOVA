@@ -5,6 +5,7 @@ import {
   type ConversationMessageListResponse,
   type CreateConversationRequest,
   type CreateIotDeviceRequest,
+  type DeviceCommandHistoryResponse,
   type DeviceCommandRequest,
   type DeviceCommandResponse,
   type DeviceEventListResponse,
@@ -20,6 +21,8 @@ import {
   type RobotDto,
   type RobotListResponse,
   type SendMessageRequest,
+  type UpdateIotDeviceRequest,
+  type UpdateRobotRequest,
   type UpdateRobotSettingsRequest,
   type UserProfileResponse,
   type VoiceTurnRequest,
@@ -257,6 +260,17 @@ export const robotsApi = {
       method: "POST",
     }),
 
+  update: (robotId: string, payload: UpdateRobotRequest) =>
+    apiRequest<RobotDto>(`/robots/${robotId}`, {
+      method: "PATCH",
+      body: payload,
+    }),
+
+  remove: (robotId: string) =>
+    apiRequest<void>(`/robots/${robotId}`, {
+      method: "DELETE",
+    }),
+
   updateSettings: (robotId: string, payload: UpdateRobotSettingsRequest) =>
     apiRequest<RobotDto>(`/robots/${robotId}/settings`, {
       method: "PATCH",
@@ -278,6 +292,21 @@ export const devicesApi = {
     }),
 
   get: (deviceId: string) => apiRequest<IotDeviceDto>(`/devices/${deviceId}`),
+
+  update: (deviceId: string, payload: UpdateIotDeviceRequest) =>
+    apiRequest<IotDeviceDto>(`/devices/${deviceId}`, {
+      method: "PATCH",
+      body: payload,
+    }),
+
+  remove: (deviceId: string) =>
+    apiRequest<void>(`/devices/${deviceId}`, {
+      method: "DELETE",
+    }),
+
+  listCommands: (deviceId: string) =>
+    apiRequest<DeviceCommandHistoryResponse>(`/devices/${deviceId}/commands`),
+
   telemetry: (deviceId: string) =>
     apiRequest<{ recordedAt: string; rssiDbm: number | null; metrics: Record<string, unknown> }[]>(
       `/devices/${deviceId}/telemetry`
@@ -307,6 +336,11 @@ export const conversationsApi = {
     apiRequest<ConversationDto>("/conversations", {
       method: "POST",
       body: payload,
+    }),
+
+  remove: (conversationId: string) =>
+    apiRequest<void>(`/conversations/${conversationId}`, {
+      method: "DELETE",
     }),
 
   listMessages: (conversationId: string) =>

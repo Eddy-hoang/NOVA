@@ -13,6 +13,7 @@ import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,6 +45,12 @@ public class ConversationController {
             Authentication auth,
             @Valid @RequestBody(required = false) CreateConversationRequest request) {
         return conversationService.createConversation(CurrentUser.from(auth), request);
+    }
+
+    @DeleteMapping("/{conversationId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteConversation(Authentication auth, @PathVariable UUID conversationId) {
+        conversationService.deleteConversation(CurrentUser.from(auth), conversationId);
     }
 
     @GetMapping("/{conversationId}/messages")

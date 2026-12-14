@@ -105,6 +105,10 @@ export interface PairingTokenResponse {
   expiresAt: string;
 }
 
+export interface UpdateRobotRequest {
+  name: string;
+}
+
 export interface UpdateRobotSettingsRequest {
   volume?: number;
   brightness?: number;
@@ -129,8 +133,15 @@ export interface IotDeviceDto {
   deviceCode: string;
   name: string;
   deviceType: IotDeviceType;
+  roomName?: string | null;
   connectivityStatus: ConnectivityStatus;
   currentState: Record<string, unknown>;
+  lastSeenAt?: string | null;
+}
+
+export interface UpdateIotDeviceRequest {
+  name?: string;
+  roomName?: string | null;
 }
 
 export interface IotDevicePageResponse {
@@ -171,6 +182,20 @@ export interface DeviceCommandResponse {
   deviceId: string;
   status: DeviceCommandStatus;
   dispatchedAt: string;
+}
+
+export interface DeviceCommandHistoryItem {
+  commandId: string;
+  deviceId: string;
+  action: DeviceCommandAction | string;
+  parameters: Record<string, unknown>;
+  status: DeviceCommandStatus;
+  dispatchedAt: string;
+  acknowledgedAt?: string | null;
+}
+
+export interface DeviceCommandHistoryResponse {
+  items: DeviceCommandHistoryItem[];
 }
 
 export interface CreateConversationRequest {

@@ -71,6 +71,7 @@ public class DeviceCommand {
     public UUID getDeviceId() { return deviceId; }
     public UUID getIdempotencyKey() { return idempotencyKey; }
     public String getAction() { return action; }
+    public String getParameters() { return parameters; }
     public String getStatus() { return status; }
     public Instant getExpiresAt() { return expiresAt; }
     public Instant getAcknowledgedAt() { return acknowledgedAt; }

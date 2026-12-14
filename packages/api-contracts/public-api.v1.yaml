@@ -310,6 +310,84 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
 
+  /devices/{deviceId}:
+    get:
+      tags: [Devices]
+      operationId: getIotDevice
+      summary: Get an owned IoT device by ID
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: IoT device details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IotDeviceResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+    patch:
+      tags: [Devices]
+      operationId: updateIotDevice
+      summary: Update display name or room assignment of an owned IoT device
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateIotDeviceRequest'
+      responses:
+        '200':
+          description: Updated IoT device
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IotDeviceResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+    delete:
+      tags: [Devices]
+      operationId: deleteIotDevice
+      summary: Unregister an owned IoT device and cascade remove its commands/telemetry
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Device deleted
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
+
   /devices/{deviceId}/telemetry:
     get:
       tags: [Devices]
@@ -350,6 +428,30 @@ paths:
           $ref: '#/components/responses/NotFoundProblem'
 
   /devices/{deviceId}/commands:
+    get:
+      tags: [Devices]
+      operationId: listIotDeviceCommands
+      summary: List up to 20 recent commands and ACK statuses for an owned IoT device
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Recent commands ordered newest first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeviceCommandHistoryResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+        '403':
+          $ref: '#/components/responses/ForbiddenProblem'
+        '404':
+          $ref: '#/components/responses/NotFoundProblem'
     post:
       tags: [Devices]
       operationId: sendIotDeviceCommand
@@ -1960,12 +2062,27 @@ components:
         deviceType:
           type: string
           enum: [LIGHT, FAN, PLUG, SENSOR]
+        roomName:
+          type: [string, 'null']
         connectivityStatus:
           type: string
           enum: [ONLINE, OFFLINE]
         currentState:
           type: object
           additionalProperties: true
+        lastSeenAt:
+          type: [string, 'null']
+          format: date-time
+
+    UpdateIotDeviceRequest:
+      type: object
+      properties:
+        name:
+          type: [string, 'null']
+          maxLength: 100
+        roomName:
+          type: [string, 'null']
+          maxLength: 64
 
     IotDevicePageResponse:
       type: object
@@ -1990,7 +2107,7 @@ components:
       properties:
         action:
           type: string
-          enum: [TURN_ON, TURN_OFF, SET_BRIGHTNESS, SET_SPEED]
+          enum: [TURN_ON, TURN_OFF, SET_BRIGHTNESS, SET_SPEED, SYNC_STATE]
         parameters:
           type: object
           additionalProperties: true
@@ -2011,6 +2128,40 @@ components:
         dispatchedAt:
           type: string
           format: date-time
+
+    DeviceCommandHistoryItem:
+      type: object
+      required: [commandId, deviceId, action, parameters, status, dispatchedAt]
+      properties:
+        commandId:
+          type: string
+          format: uuid
+        deviceId:
+          type: string
+          format: uuid
+        action:
+          type: string
+        parameters:
+          type: object
+          additionalProperties: true
+        status:
+          type: string
+          enum: [PENDING_ACK, ACKNOWLEDGED, TIMEOUT, FAILED]
+        dispatchedAt:
+          type: string
+          format: date-time
+        acknowledgedAt:
+          type: [string, 'null']
+          format: date-time
+
+    DeviceCommandHistoryResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceCommandHistoryItem'
 
     CreateConversationRequest:
       type: object

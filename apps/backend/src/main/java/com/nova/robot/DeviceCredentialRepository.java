@@ -6,4 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface DeviceCredentialRepository extends JpaRepository<DeviceCredential, UUID> {
     Optional<DeviceCredential> findByTokenHashAndRevokedAtIsNull(String tokenHash);
+
+    void deleteByDeviceKindAndDeviceId(String deviceKind, UUID deviceId);
 }

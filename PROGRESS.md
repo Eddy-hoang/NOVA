@@ -1,5 +1,11 @@
 # NOVA AIoT — Project Progress Pointer
 
+> **Checkpoint 2026-12-14:**
+> - **ESP32-S3 Robot (`COM11`):** Kết nối ổn định `wifi=1 provisioned=1 ws=1` tới `192.168.137.1:8080/ws/robot`, tích hợp `espressif/esp-who` (`OV3660`, `face_scan`, `see describe`, `/api/v1/robots/vision-analyze`), hiển thị `ONLINE` trên NOVA Studio Web.
+> - **ESP32-WROOM-32 IoT (`192.168.137.166`, `D4:D4:DA:1A:A4:40`):** Kết nối thật **Đèn học (`GPIO 27`)** và **Quạt bàn (`GPIO 26`)** qua cầu nối [esp_http_bridge.py](scripts/esp_http_bridge.py) ↔ Mosquitto `127.0.0.1:1883`, xác nhận `ONLINE` và `ACKNOWLEDGED`.
+> - **Java Backend + Web (`apps/backend`, `apps/web`):** Hoàn thiện `RobotService` startup cleanup + 90s heartbeat watchdog, `PATCH/DELETE /api/v1/robots/{id}`, `PATCH/DELETE /api/v1/devices/{id}`, `DELETE /api/v1/conversations/{id}`, cùng giao diện Robots/IoT/Chat có thanh cuộn và bộ lọc đầy đủ.
+> - **Kiểm chứng 2026-12-14:** `RobotAndSecurityIntegrationTest` `4/4` (`BUILD SUCCESS`), `ConversationAndAiToolIntegrationTest` `4/4` (`BUILD SUCCESS`), `tsc --noEmit` `0` lỗi, `vitest` `7/7` files (`33/33` passed). `NOVA v1.0` giữ trạng thái `HOLD v1.0` chờ đóng các hạng mục soak test, Voice Phase B và nghiệm thu release.
+
 > **Nghiệm thu 2026-12-13. HOLD v1.0.** Java 13/13, AI mock 28 pass và 3 skip, Flutter 23/23, firmware/simulator host 33/33. Web build đạt, Vitest lần đầu 29/30 do timeout, chạy lại 30/30. Learning live qua tài liệu text, citation, isolation, flashcard và analytics với AI mock. Quiz live trả HTTP 400 do lệch hợp đồng Java ↔ Python. COM11 đọc diag thấy Wi-Fi lên và WS ngắt. Xem [hồ sơ nghiệm thu](docs/audit/final-acceptance/README.md).
 
 > Checkpoint 2026-12-13 — Phase 9, Git HEAD 63cec23. Backend 13/13 Testcontainers, Web 30/30 và build đạt. Edge headless đã tải GLB và render biểu cảm HAPPY với API giả lập. Flutter 3.50.3, Dart 3.14.3, analyze sạch, 23/23 test và APK debug đã build, chữ ký v2 hợp lệ. Đã qua onboarding, xác thực với Java backend, mở Dashboard và kết nối realtime trên AVD Android 35. AI Engine 28 passed, 3 skipped. ESP-IDF build 1.069.552 byte, 33 host tests đạt. Compose production đã build 4 image và qua HTTPS/WSS và MQTT/TLS cục bộ. Người dùng yêu cầu giữ nguyên firmware COM11.

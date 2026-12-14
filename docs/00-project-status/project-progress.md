@@ -6,7 +6,8 @@
 
 > Kiểm tra bổ sung. Lịch sử telemetry đã có trên Web, 13/13 Testcontainers và 30/30 Vitest đạt. Robot mô phỏng đã qua pairing, heartbeat, sự kiện client, lệnh chỉnh âm lượng và ACK qua WSS trên stack Compose riêng.
 
-> **Cập nhật lần cuối:** 2026-12-13
+> **Cập nhật lần cuối:** 2026-12-14
+> Checkpoint 2026-12-14: ESP32-S3 (`COM11`) đạt `wifi=1 provisioned=1 ws=1` (`ONLINE` trên Web) cùng `OV3660` + `esp-who` (`face_scan`, `see describe`, `vision-analyze`); ESP32-WROOM-32 (`192.168.137.166`) kết nối thật Đèn (`GPIO 27`) & Quạt (`GPIO 26`) qua `scripts/esp_http_bridge.py` (`ONLINE`, `ACKNOWLEDGED`). Web & Backend bổ sung rename/delete robot, delete conversation, IoT CRUD, thanh cuộn & lọc (`RobotAndSecurityIntegrationTest` `4/4`, `ConversationAndAiToolIntegrationTest` `4/4`, `vitest` `33/33`, `tsc` `0` lỗi).
 > Checkpoint 2026-12-11: Đã flash COM11, boot và chạy loopback. Sau khi lưu địa chỉ backend LAN mới và reset, UART xác nhận wifi=1 và ws=1. Backend 13/13, Web 30/30 (tuần tự). NOVA v1.0 chưa đạt release gate.
 
 ---
@@ -20,10 +21,10 @@
 | **Phase 2** | Java Backend Foundation & Device Simulator | **Completed (Approved)** | 100% | Core Backend & MQTT Gate *(Approved)* |
 | **Phase 3** | Python AI Engine & Voice MVP (Phase A) | **Completed (Mock Integration Verified)** | 100% | Voice MVP Simulator Gate *(Approved)* |
 | **Phase 3.1** | Real AI Provider Integration, Hardening & Eval | **Completed (Conditional Approval + M4.0 Closed)** | 100% | Real AI Voice Gate *(Approved)* |
-| **Phase 4** | ESP32 Robot Integration | IN_PROGRESS | — | Flash/boot/loopback đã kiểm tra trên COM11. LAN và ngoại vi còn mở. |
-| **Phase 5** | Web Application (React + Vite + TS) | **DONE (Compile/Test/Build Verified)** | 100% | **Web Dashboard Gate *(Passed — 2026-12-11: `9/9` Java Testcontainers + CORS, `12/12` Vitest, `0` tsc errors, Vite bundle `432.32 kB`)*** |
+| **Phase 4** | ESP32 Robot Integration | **IN_PROGRESS** *(Audio/WS/LCD/OV3660+ESP-WHO verified trên `COM11`; còn soak test)* | ~85% | Wi-Fi + WSS `ONLINE`, voice, ST7789, OV3660 `face_scan` & `see` đã chạy trên `COM11`; chờ soak test & chốt Gate. |
+| **Phase 5** | Web Application (React + Vite + TS) | **DONE (Compile/Test/Build Verified)** | 100% | **Web Dashboard Gate *(Passed — `33/33` Vitest, `0` tsc errors; hoàn thiện Robots/IoT/Chat CRUD & scrollbars)*** |
 | **Phase 6** | NOVA Mobile App | IN_PROGRESS | 23/23 Flutter tests | APK debug, chữ ký v2 và tích hợp Auth/Dashboard/WS trên AVD Android 35 đạt |
-| **Phase 7** | AIoT Smart Hub & Automation Rules | **DONE (Backend + Web Integration Verified)** *(Telemetry Charts, MQTT/TLS activation, live Docker E2E & node IoT vật lý chưa thực hiện)* | 100% *(Phạm vi Phase 7 đã triển khai: Rooms/Scenes/Automations/Reminders/Pomodoro)* | **Smart Hub Integration Gate *(Passed — 2026-12-11: Java `11/11`, Vitest `23/23`, firmware-node `7/7`, OpenAPI `OK`)*; Live E2E & Physical IoT *(Not Run)*** |
+| **Phase 7** | AIoT Smart Hub & Automation Rules | **DONE (Backend + Web + ESP32-WROOM-32 Bridge Verified)** *(Telemetry Charts & MQTT/TLS production chưa bật)* | 100% *(Phạm vi Phase 7 + cầu nối Đèn/Quạt ESP32 thật)* | **Smart Hub Integration Gate *(Passed: Java `11/11`, Vitest `33/33`, ESP32-WROOM-32 `GPIO 27/26` `ACKNOWLEDGED`)*** |
 | **Phase 8** | Learning, RAG, Vision, Memory & Voice Phase B | Nghiệm thu một phần | Xem ma trận audit | Text RAG và Flashcards live với AI mock đạt. Quiz live HTTP 400. Voice Phase B chờ P4-06. |
 | **Phase 9** | Digital Twin, OTA và vận hành | IN_PROGRESS | — | [phase-9-progress-report.md](./phase-9-progress-report.md) |
 
@@ -81,3 +82,7 @@
   - Chi tiết: [phase-8-completion-report.md](./phase-8-completion-report.md).
 
 - **2026-12-11:** Phase 9 đang triển khai. Đã flash COM11, boot và chạy loopback. Sau khi lưu địa chỉ backend LAN mới và reset, UART xác nhận wifi=1 và ws=1. Backend 13/13, Web 30/30 (tuần tự). NOVA v1.0 chưa đạt release gate. [phase-9-progress-report.md](./phase-9-progress-report.md)
+- **2026-12-14 (Cập nhật thực tế Phase 4, 5, 7):**
+  - **Robot ESP32-S3 (`COM11`):** Tích hợp `espressif/esp-who` (`esp32-camera`, `esp-dl`, `human_face_detect`), kiểm chứng `OV3660` (`face_scan`, `see describe`, `POST /api/v1/robots/vision-analyze`), ghép nối và duy trì `wifi=1 provisioned=1 ws=1` (`ONLINE` trên Web).
+  - **IoT ESP32-WROOM-32 (`192.168.137.166`):** Triển khai [esp_http_bridge.py](../../scripts/esp_http_bridge.py) & [run-esp-http-bridge.ps1](../../scripts/run-esp-http-bridge.ps1) nối Đèn (`GPIO 27`) và Quạt (`GPIO 26`) vào Mosquitto (`127.0.0.1:1883`), xác nhận bật/tắt thật (`ONLINE`, `ACKNOWLEDGED`).
+  - **Java Backend & NOVA Studio Web:** Bổ sung dọn trạng thái `ONLINE` cũ khi khởi động + watchdog 90s (`RobotService`), API `PATCH/DELETE /api/v1/robots/{robotId}`, `PATCH/DELETE /api/v1/devices/{deviceId}`, `DELETE /api/v1/conversations/{conversationId}`; nâng cấp trang Robots, IoT và Chat (thanh kéo độc lập, tìm kiếm, preset, xóa hội thoại). Kiểm chứng `RobotAndSecurityIntegrationTest` `4/4`, `ConversationAndAiToolIntegrationTest` `4/4`, `tsc` `0` lỗi, `vitest` `33/33` passed.

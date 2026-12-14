@@ -55,7 +55,7 @@ flowchart LR
 
 | Lĩnh vực | Công nghệ đề xuất | Ghi chú |
 | :--- | :--- | :--- |
-| **Embedded** | ESP32-S3-WROOM-1-N16R8-CAM, ESP-IDF `v5.4.4`, C/C++, FreeRTOS, LVGL | Đã xác minh read-only trên `COM11` & biên dịch `nova_robot.bin` (chờ Safety Gate trước khi flash) |
+| **Embedded** | ESP32-S3-WROOM-1-N16R8-CAM, ESP-IDF `v5.4.4`, C/C++, FreeRTOS, LVGL | Đã flash & xác minh trên `COM11` (`wifi=1 ws=1`, mic/speaker/ST7789/OV3660+ESP-WHO); hỗ trợ thêm cầu nối ESP32-WROOM-32 IoT |
 | **Business Backend** | Java 21 LTS, Spring Boot `4.1.x`, Maven Wrapper | Quản lý version qua Spring Boot BOM; **độc quyền nghiệp vụ & API** (tách biệt hoàn toàn với Web FE) |
 | **AI Engine** | Python (`3.12+` venv), FastAPI, AI Provider Adapters | Hỗ trợ Mock / Cloud (`gemini-3.5-flash-lite`) / Local (`faster-whisper`, `piper`) |
 | **Web Frontend** | React + Vite + TypeScript + Tailwind CSS + shadcn/ui | SPA tĩnh phục vụ qua Nginx cho IoT Dashboard realtime & 3D; **không dùng Next.js** (tránh dư thừa tầng Node BFF) |
@@ -72,11 +72,15 @@ flowchart LR
 
 | Pha | Nội dung chính | Trạng thái |
 | :--- | :--- | :--- |
-| **Phase 0 – 1** | Kiến trúc, Hợp đồng OpenAPI 3.1, Hạ tầng Docker (`pgvector`, `Mosquitto`), Khám phá Read-Only `ESP32-S3` (`COM11`) | Hoàn thành |
+| **Phase 0 – 1** | Kiến trúc, Hợp đồng OpenAPI 3.1, Hạ tầng Docker (`pgvector`, `Mosquitto`), Khám phá `ESP32-S3` (`COM11`) | Hoàn thành *(Phase 1 ~75%)* |
 | **Phase 2** | Business Backend Java Spring Boot (`core` schema, Auth/JWT, MQTT ACK, Audit) + Robot & IoT Simulators | Hoàn thành |
 | **Phase 3 & 3.1** | Python AI Engine (FastAPI), Hybrid Voice thật (`Gemini` + `Faster Whisper` + `Piper`), Tool Calling Guardrails & Eval tiếng Việt | Hoàn thành (Real Hybrid Verified) |
-| **Phase 4** | Firmware `ESP-IDF v5.4.4` (`firmware/robot/`), kiểm thử host `8/8`, sẵn sàng sao lưu 16MB Flash | **Build Verified — Dừng tại Firmware Safety Review Gate (chưa flash)** |
-| **Phase 5 – 9** | Web Dashboard, Mobile App, Smart Hub nâng cao, RAG/Vision/Memory, 3D Digital Twin | Chưa triển khai |
+| **Phase 4** | Firmware `ESP-IDF v5.4.4` (`firmware/robot/`): Audio, WebSocket, ST7789 LVGL, OV3660 + ESP-WHO | **Đang hoàn thiện** *(đã chạy thực tế trên `COM11`; chờ soak test)* |
+| **Phase 5** | Web Dashboard **NOVA Studio** (`apps/web`: React + Vite + TS, Robots/IoT/Chat CRUD & thanh cuộn, WSS realtime) | Hoàn thành (`33/33` Vitest, `0` tsc errors) |
+| **Phase 6** | Mobile App (`apps/mobile`: Flutter + Dart + Riverpod, `23/23` tests, APK debug trên AVD Android 35) | Đang hoàn thiện |
+| **Phase 7** | AIoT Smart Hub (Rooms, Scenes, Automations, Reminders, Pomodoro + cầu nối ESP32-WROOM-32 Đèn/Quạt thật) | Hoàn thành *(trừ Telemetry Charts & MQTT/TLS prod)* |
+| **Phase 8** | RAG (`pgvector`), Consented Memory, Vision/OCR, Tutor/Quiz/Flashcards & Voice Phase B | Nghiệm thu một phần *(Voice Phase B chưa triển khai)* |
+| **Phase 9** | 3D Digital Twin (Three.js/GLB), OTA Manifest & Docker Compose Production | Đang hoàn thiện *(chưa chốt `HOLD v1.0`)* |
 
 ---
 

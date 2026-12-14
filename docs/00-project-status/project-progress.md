@@ -17,7 +17,7 @@
 | Pha | Tên Pha | Trạng thái | Tỷ lệ | Gate Review |
 | :---: | :--- | :--- | :---: | :--- |
 | **Phase 0** | Architecture, Documentation and Contracts | **Completed (Conditional Approval)** | 100% | Architecture Review Gate *(Approved)* |
-| **Phase 1** | Hardware Verification & Development Environment | **Partially Complete (Conditional Approval)** | ~75% | Hardware & Env Gate *(Approved)* |
+| **Phase 1** | Hardware Verification & Development Environment | **Completed (Approved)** | 100% | Hardware & Env Gate *(Passed — Docker, JDK 21, ESP-IDF v5.4.4, Flutter 3.50.3 & ngoại vi `COM11` đã xác minh)* |
 | **Phase 2** | Java Backend Foundation & Device Simulator | **Completed (Approved)** | 100% | Core Backend & MQTT Gate *(Approved)* |
 | **Phase 3** | Python AI Engine & Voice MVP (Phase A) | **Completed (Mock Integration Verified)** | 100% | Voice MVP Simulator Gate *(Approved)* |
 | **Phase 3.1** | Real AI Provider Integration, Hardening & Eval | **Completed (Conditional Approval + M4.0 Closed)** | 100% | Real AI Voice Gate *(Approved)* |

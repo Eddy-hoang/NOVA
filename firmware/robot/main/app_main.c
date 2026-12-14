@@ -17,11 +17,13 @@
 #include "nova_camera.h"
 #include "nova_config.h"
 #include "nova_display.h"
+#include "nova_edge_vision.h"
 #include "nova_emotion.h"
 #include "nova_input.h"
 #include "nova_network.h"
 #include "nova_ota.h"
 #include "esp_system.h"
+#include "esp_timer.h"
 #include "nova_state_machine.h"
 #include "nova_wav.h"
 #include "nova_ws_client.h"
@@ -30,7 +32,16 @@ static const char *TAG = "nova_main";
 static nova_runtime_config_t s_cfg;
 static SemaphoreHandle_t s_cfg_mutex = NULL;
 static SemaphoreHandle_t s_audio_mutex = NULL;
+static SemaphoreHandle_t s_vision_mutex = NULL;
 static TaskHandle_t s_ptt_task_handle = NULL;
+static volatile bool s_face_track_enabled = false;
+static volatile bool s_face_track_paused = false;
+static volatile bool s_sw_ptt_trigger = false;
+
+#define PTT_BIT_SW_TALK  (1U << 0)
+#define PTT_BIT_PRESS    (1U << 1)
+#define PTT_BIT_RELEASE  (1U << 2)
+#define PTT_BIT_LONG     (1U << 3)
 
 static void build_hardware_uid(char *out, size_t out_len) {
     uint8_t mac[6] = {0};
@@ -242,16 +253,23 @@ static void cmd_talk_turn(uint32_t duration_ms) {
         return;
     }
 
+    s_face_track_paused = true;
+    bool has_vision_lock = (s_vision_mutex && xSemaphoreTake(s_vision_mutex, pdMS_TO_TICKS(4000)) == pdTRUE);
+
     nova_runtime_config_t cfg;
     cfg_snapshot(&cfg);
 
     if (!nova_wifi_is_connected()) {
         ESP_LOGW(TAG, "TALK aborted: Wi-Fi is not connected (run: wifi <ssid> <pass> [backend_url])");
+        if (has_vision_lock) xSemaphoreGive(s_vision_mutex);
+        s_face_track_paused = false;
         if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
         return;
     }
     if (cfg.device_token[0] == '\0') {
         ESP_LOGW(TAG, "TALK aborted: Robot not provisioned (run: pair <pairingCode>)");
+        if (has_vision_lock) xSemaphoreGive(s_vision_mutex);
+        s_face_track_paused = false;
         if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
         return;
     }
@@ -261,6 +279,8 @@ static void cmd_talk_turn(uint32_t duration_ms) {
     uint8_t *wav_buf = heap_caps_malloc(wav_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!wav_buf) {
         ESP_LOGE(TAG, "PSRAM alloc failed for WAV capture (%u bytes)", (unsigned)wav_cap);
+        if (has_vision_lock) xSemaphoreGive(s_vision_mutex);
+        s_face_track_paused = false;
         if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
         return;
     }
@@ -277,6 +297,8 @@ static void cmd_talk_turn(uint32_t duration_ms) {
         sync_state_and_display(NOVA_STATE_ERROR, "mic_error", false, false);
         sync_state_and_display(nova_wifi_is_connected() ? NOVA_STATE_IDLE : NOVA_STATE_OFFLINE,
                                "mic_error_recover", false, false);
+        if (has_vision_lock) xSemaphoreGive(s_vision_mutex);
+        s_face_track_paused = false;
         if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
         return;
     }
@@ -305,15 +327,171 @@ static void cmd_talk_turn(uint32_t duration_ms) {
     sync_state_and_display(nova_wifi_is_connected() ? NOVA_STATE_IDLE : NOVA_STATE_OFFLINE,
                            "voice_turn_done", false, false);
     nova_diag_log_resources("post_talk");
+    if (has_vision_lock) xSemaphoreGive(s_vision_mutex);
+    s_face_track_paused = false;
+    if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
+}
+
+static void cmd_see_turn(const char *mode, const char *prompt) {
+    if (s_audio_mutex && xSemaphoreTake(s_audio_mutex, 0) != pdTRUE) {
+        ESP_LOGW(TAG, "Audio/Vision turn already in progress; ignoring trigger");
+        return;
+    }
+
+    s_face_track_paused = true;
+    bool has_vision_lock = (s_vision_mutex && xSemaphoreTake(s_vision_mutex, pdMS_TO_TICKS(4000)) == pdTRUE);
+
+    nova_runtime_config_t cfg;
+    cfg_snapshot(&cfg);
+
+    if (!nova_wifi_is_connected()) {
+        ESP_LOGW(TAG, "SEE aborted: Wi-Fi is not connected");
+        if (has_vision_lock) xSemaphoreGive(s_vision_mutex);
+        s_face_track_paused = false;
+        if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
+        return;
+    }
+    if (cfg.device_token[0] == '\0') {
+        ESP_LOGW(TAG, "SEE aborted: Robot not provisioned (run: pair <code>)");
+        if (has_vision_lock) xSemaphoreGive(s_vision_mutex);
+        s_face_track_paused = false;
+        if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
+        return;
+    }
+
+    sync_state_and_display(NOVA_STATE_LISTENING, "vision_capture", false, true);
+
+    esp_err_t err = nova_camera_init_mode(NOVA_CAMERA_MODE_JPEG);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "SEE camera init failed: %s", esp_err_to_name(err));
+        sync_state_and_display(NOVA_STATE_ERROR, "vision_cam_error", false, false);
+        sync_state_and_display(nova_wifi_is_connected() ? NOVA_STATE_IDLE : NOVA_STATE_OFFLINE,
+                               "vision_recover", false, false);
+        if (has_vision_lock) xSemaphoreGive(s_vision_mutex);
+        s_face_track_paused = false;
+        if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
+        return;
+    }
+
+    uint8_t *jpg = NULL;
+    size_t jpg_len = 0;
+    err = nova_camera_capture_jpeg(&jpg, &jpg_len);
+    (void)nova_camera_deinit();
+
+    if (err != ESP_OK || !jpg || jpg_len == 0) {
+        nova_camera_free_buffer(jpg);
+        ESP_LOGE(TAG, "SEE capture failed: %s", esp_err_to_name(err));
+        sync_state_and_display(NOVA_STATE_ERROR, "vision_capture_error", false, false);
+        sync_state_and_display(nova_wifi_is_connected() ? NOVA_STATE_IDLE : NOVA_STATE_OFFLINE,
+                               "vision_recover", false, false);
+        if (has_vision_lock) xSemaphoreGive(s_vision_mutex);
+        s_face_track_paused = false;
+        if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
+        return;
+    }
+
+    ESP_LOGI(TAG, "SEE captured %u-byte JPEG (%s) -> analyzing via Gemini Vision...",
+             (unsigned)jpg_len, nova_camera_sensor_name());
+    sync_state_and_display(NOVA_STATE_THINKING, "vision_turn_upload", false, false);
+
+    uint8_t *reply_wav = NULL;
+    size_t reply_len = 0;
+    err = nova_protocol_vision_turn(&cfg, jpg, jpg_len, mode, prompt, &reply_wav, &reply_len);
+    nova_camera_free_buffer(jpg);
+
+    if (err == ESP_OK) {
+        if (reply_wav && reply_len > NOVA_WAV_HEADER_SIZE) {
+            sync_state_and_display(NOVA_STATE_SPEAKING, "vision_turn_reply", false, false);
+            nova_speaker_play_wav(reply_wav, reply_len);
+        } else {
+            sync_state_and_display(NOVA_STATE_EXECUTING, "vision_turn_text_only", false, false);
+            vTaskDelay(pdMS_TO_TICKS(1200));
+        }
+        free(reply_wav);
+    } else {
+        free(reply_wav);
+        ESP_LOGE(TAG, "SEE vision-analyze failed (%s)", esp_err_to_name(err));
+        sync_state_and_display(NOVA_STATE_ERROR, "vision_turn_error", false, false);
+    }
+
+    sync_state_and_display(nova_wifi_is_connected() ? NOVA_STATE_IDLE : NOVA_STATE_OFFLINE,
+                           "vision_turn_done", false, false);
+    nova_diag_log_resources("post_see");
+    if (has_vision_lock) xSemaphoreGive(s_vision_mutex);
+    s_face_track_paused = false;
     if (s_audio_mutex) xSemaphoreGive(s_audio_mutex);
 }
 
 static void ptt_worker_task(void *arg) {
     (void)arg;
+    uint32_t bits = 0;
+    bool skip_next_release = false;
+
     while (1) {
-        (void)ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        ESP_LOGI(TAG, "PTT press accepted -> starting voice turn (4000 ms)");
-        cmd_talk_turn(4000);
+        (void)xTaskNotifyWait(0, 0xFFFFFFFFU, &bits, portMAX_DELAY);
+
+        if (bits & PTT_BIT_SW_TALK) {
+            ESP_LOGI(TAG, "Software PTT press -> starting voice turn (4000 ms)");
+            cmd_talk_turn(4000);
+            continue;
+        }
+
+        if (bits & PTT_BIT_LONG) {
+            ESP_LOGI(TAG, "Long press trigger -> capturing scene for NOVA Vision");
+            cmd_see_turn("describe", "Mô tả ngắn gọn những gì bạn thấy trước mặt bằng tiếng Việt.");
+            continue;
+        }
+
+        if ((bits & PTT_BIT_RELEASE) && skip_next_release) {
+            skip_next_release = false;
+            bits &= ~PTT_BIT_RELEASE;
+            if ((bits & PTT_BIT_PRESS) == 0) {
+                continue;
+            }
+        }
+
+        if (bits & PTT_BIT_PRESS) {
+            if (bits & PTT_BIT_RELEASE) {
+                ESP_LOGI(TAG, "Physical PTT tap -> starting voice turn (4000 ms)");
+                cmd_talk_turn(4000);
+                continue;
+            }
+            if (!nova_input_is_physical_gpio_enabled()) {
+                ESP_LOGI(TAG, "PTT press accepted -> starting voice turn (4000 ms)");
+                cmd_talk_turn(4000);
+                continue;
+            }
+
+            uint32_t follow_bits = 0;
+            BaseType_t got = xTaskNotifyWait(
+                0,
+                PTT_BIT_RELEASE | PTT_BIT_LONG,
+                &follow_bits,
+                pdMS_TO_TICKS(NOVA_INPUT_LONG_PRESS_MS + 150));
+
+            if (got == pdTRUE && (follow_bits & PTT_BIT_LONG)) {
+                skip_next_release = nova_input_is_pressed();
+                ESP_LOGI(TAG, "Physical BOOT hold (2s) -> NOVA Vision ('see describe')");
+                cmd_see_turn("describe", "Mô tả ngắn gọn những gì bạn thấy trước mặt bằng tiếng Việt.");
+            } else {
+                ESP_LOGI(TAG, "Physical PTT tap -> starting voice turn (4000 ms)");
+                cmd_talk_turn(4000);
+            }
+        }
+    }
+}
+
+static void nova_anim_task(void *arg) {
+    (void)arg;
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(140));
+        if (!nova_display_is_panel_ready()) {
+            continue;
+        }
+        nova_emotion_state_t cur;
+        nova_emotion_get_state(&cur);
+        uint32_t step = nova_emotion_tick();
+        (void)nova_display_draw_emotion(cur.emotion, cur.mic_active, cur.cam_active, step);
     }
 }
 
@@ -321,15 +499,33 @@ static void on_input_event(nova_input_event_t event) {
     ESP_LOGI(TAG, "Input event: %s (phys_gpio=%d)",
              nova_input_event_name(event),
              nova_input_is_physical_gpio_enabled() ? 1 : 0);
-    if (event == NOVA_INPUT_EVENT_PRESS && s_ptt_task_handle != NULL) {
-        xTaskNotifyGive(s_ptt_task_handle);
+    if (!s_ptt_task_handle) {
+        return;
+    }
+    if (event == NOVA_INPUT_EVENT_PRESS) {
+        uint32_t bit = s_sw_ptt_trigger ? PTT_BIT_SW_TALK : PTT_BIT_PRESS;
+        s_sw_ptt_trigger = false;
+        (void)xTaskNotify(s_ptt_task_handle, bit, eSetBits);
+    } else if (event == NOVA_INPUT_EVENT_RELEASE) {
+        (void)xTaskNotify(s_ptt_task_handle, PTT_BIT_RELEASE, eSetBits);
+    } else if (event == NOVA_INPUT_EVENT_LONG_PRESS) {
+        (void)xTaskNotify(s_ptt_task_handle, PTT_BIT_LONG, eSetBits);
     }
 }
 
 static void cmd_cam_capture(void) {
+    s_face_track_paused = true;
+    if (s_vision_mutex && xSemaphoreTake(s_vision_mutex, pdMS_TO_TICKS(3000)) != pdTRUE) {
+        s_face_track_paused = false;
+        ESP_LOGW(TAG, "CAM_CAPTURE aborted: camera busy");
+        return;
+    }
+
     esp_err_t err = nova_camera_init();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "CAM_CAPTURE aborted at init: %s", esp_err_to_name(err));
+        if (s_vision_mutex) xSemaphoreGive(s_vision_mutex);
+        s_face_track_paused = false;
         return;
     }
 
@@ -337,7 +533,8 @@ static void cmd_cam_capture(void) {
     size_t jpg_len = 0;
     err = nova_camera_capture_jpeg(&jpg, &jpg_len);
     if (err == ESP_OK && jpg != NULL) {
-        ESP_LOGI(TAG, "CAM_CAPTURE_OK jpeg_bytes=%u", (unsigned)jpg_len);
+        ESP_LOGI(TAG, "CAM_CAPTURE_OK sensor=%s jpeg_bytes=%u",
+                 nova_camera_sensor_name(), (unsigned)jpg_len);
     } else {
         ESP_LOGW(TAG, "CAM_CAPTURE failed: %s", esp_err_to_name(err));
     }
@@ -346,6 +543,175 @@ static void cmd_cam_capture(void) {
     esp_err_t derr = nova_camera_deinit();
     if (derr != ESP_OK) {
         ESP_LOGW(TAG, "CAM_CAPTURE deinit: %s", esp_err_to_name(derr));
+    }
+    if (s_vision_mutex) xSemaphoreGive(s_vision_mutex);
+    s_face_track_paused = false;
+}
+
+static void cmd_face_scan(void) {
+    s_face_track_paused = true;
+    if (s_vision_mutex && xSemaphoreTake(s_vision_mutex, pdMS_TO_TICKS(3000)) != pdTRUE) {
+        s_face_track_paused = false;
+        ESP_LOGW(TAG, "FACE_SCAN aborted: vision busy");
+        return;
+    }
+
+    esp_err_t err = nova_edge_vision_init();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "FACE_SCAN aborted at edge_vision init: %s", esp_err_to_name(err));
+        if (s_vision_mutex) xSemaphoreGive(s_vision_mutex);
+        s_face_track_paused = false;
+        return;
+    }
+
+    err = nova_camera_init_mode(NOVA_CAMERA_MODE_RGB565);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "FACE_SCAN aborted at camera init: %s", esp_err_to_name(err));
+        if (s_vision_mutex) xSemaphoreGive(s_vision_mutex);
+        s_face_track_paused = false;
+        return;
+    }
+
+    uint16_t *rgb = NULL;
+    int w = 0;
+    int h = 0;
+    err = nova_camera_capture_rgb565(&rgb, &w, &h, 3000);
+    (void)nova_camera_deinit();
+
+    if (err == ESP_OK && rgb != NULL) {
+        nova_face_result_t res;
+        err = nova_edge_vision_detect_rgb565(rgb, w, h, &res);
+        nova_camera_free_buffer(rgb);
+        if (err == ESP_OK) {
+            ESP_LOGI(TAG,
+                     "FACE_SCAN sensor=%s frame=%dx%d detected=%d score=%.3f box=(%d,%d,%d,%d) gaze=(%d,%d) infer_ms=%lld",
+                     nova_camera_sensor_name(),
+                     res.frame_w,
+                     res.frame_h,
+                     res.detected ? 1 : 0,
+                     (double)res.score,
+                     res.x1,
+                     res.y1,
+                     res.x2,
+                     res.y2,
+                     (int)res.gaze_x,
+                     (int)res.gaze_y,
+                     (long long)res.infer_ms);
+            if (res.detected) {
+                nova_emotion_set_gaze(res.gaze_x, res.gaze_y);
+                nova_emotion_set(NOVA_EMOTION_HAPPY);
+                vTaskDelay(pdMS_TO_TICKS(1500));
+                nova_emotion_set(nova_emotion_from_robot_state(nova_sm_get()));
+            }
+        } else {
+            ESP_LOGW(TAG, "FACE_SCAN detect failed: %s", esp_err_to_name(err));
+        }
+    } else {
+        nova_camera_free_buffer(rgb);
+        ESP_LOGW(TAG, "FACE_SCAN capture failed: %s", esp_err_to_name(err));
+    }
+
+    nova_diag_log_resources("post_face_scan");
+    if (s_vision_mutex) xSemaphoreGive(s_vision_mutex);
+    s_face_track_paused = false;
+}
+
+static void nova_face_track_task(void *arg) {
+    (void)arg;
+    bool session_open = false;
+    bool face_present = false;
+    int64_t last_seen_ms = 0;
+    int64_t last_greet_ms = 0;
+    int64_t greet_until_ms = 0;
+    int smooth_x = 0;
+    int smooth_y = 0;
+
+    while (1) {
+        nova_robot_state_t fsm = nova_sm_get();
+        bool state_ok = (fsm == NOVA_STATE_IDLE || fsm == NOVA_STATE_SLEEPING || fsm == NOVA_STATE_EXECUTING);
+        bool should_run = s_face_track_enabled && !s_face_track_paused && state_ok;
+
+        if (!should_run) {
+            if (session_open) {
+                nova_camera_set_privacy_hold(false);
+                (void)nova_camera_deinit();
+                nova_emotion_set_gaze(0, 0);
+                if (s_vision_mutex) xSemaphoreGive(s_vision_mutex);
+                session_open = false;
+                face_present = false;
+                greet_until_ms = 0;
+                smooth_x = 0;
+                smooth_y = 0;
+                ESP_LOGI(TAG, "Face tracking paused/stopped (camera closed)");
+            }
+            vTaskDelay(pdMS_TO_TICKS(250));
+            continue;
+        }
+
+        if (!session_open) {
+            if (s_vision_mutex && xSemaphoreTake(s_vision_mutex, pdMS_TO_TICKS(200)) != pdTRUE) {
+                vTaskDelay(pdMS_TO_TICKS(200));
+                continue;
+            }
+            if (nova_edge_vision_init() != ESP_OK || nova_camera_init_mode(NOVA_CAMERA_MODE_RGB565) != ESP_OK) {
+                ESP_LOGW(TAG, "Face tracking could not start camera/edge_vision; disabling");
+                s_face_track_enabled = false;
+                if (s_vision_mutex) xSemaphoreGive(s_vision_mutex);
+                vTaskDelay(pdMS_TO_TICKS(500));
+                continue;
+            }
+            nova_camera_set_privacy_hold(true);
+            session_open = true;
+            ESP_LOGI(TAG, "Face tracking active (sensor=%s, 330ms cadence, cam_active=ON)",
+                     nova_camera_sensor_name());
+        }
+
+        uint16_t *rgb = NULL;
+        int w = 0;
+        int h = 0;
+        if (nova_camera_capture_rgb565(&rgb, &w, &h, 1500) == ESP_OK && rgb != NULL) {
+            nova_face_result_t res;
+            esp_err_t derr = nova_edge_vision_detect_rgb565(rgb, w, h, &res);
+            nova_camera_free_buffer(rgb);
+
+            int64_t now_ms = esp_timer_get_time() / 1000;
+            if (derr == ESP_OK && res.detected) {
+                smooth_x = (smooth_x * 2 + (int)res.gaze_x) / 3;
+                smooth_y = (smooth_y * 2 + (int)res.gaze_y) / 3;
+                nova_emotion_set_gaze((int8_t)smooth_x, (int8_t)smooth_y);
+                last_seen_ms = now_ms;
+
+                if (!face_present && (now_ms - last_greet_ms) > 15000) {
+                    face_present = true;
+                    last_greet_ms = now_ms;
+                    if (nova_sm_get() == NOVA_STATE_SLEEPING) {
+                        nova_sm_transition(NOVA_STATE_IDLE, "face_wake");
+                    }
+                    nova_emotion_set(NOVA_EMOTION_HAPPY);
+                    greet_until_ms = now_ms + 2400;
+                    ESP_LOGI(TAG, "Face detected -> greeting (score=%.2f gaze=%d,%d infer_ms=%lld)",
+                             (double)res.score, smooth_x, smooth_y, (long long)res.infer_ms);
+                }
+            } else {
+                if (face_present && (now_ms - last_seen_ms) > 1500) {
+                    face_present = false;
+                }
+                if ((now_ms - last_seen_ms) > 3000 && (smooth_x != 0 || smooth_y != 0)) {
+                    smooth_x = 0;
+                    smooth_y = 0;
+                    nova_emotion_set_gaze(0, 0);
+                }
+            }
+
+            if (greet_until_ms > 0 && now_ms >= greet_until_ms) {
+                greet_until_ms = 0;
+                nova_emotion_set(nova_emotion_from_robot_state(nova_sm_get()));
+            }
+        } else {
+            nova_camera_free_buffer(rgb);
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(330));
     }
 }
 
@@ -388,8 +754,8 @@ static void handle_console_line(char *line) {
     if (strcmp(cmd, "help") == 0) {
         ESP_LOGI(TAG,
                  "Commands: help | diag | tone [hz] [ms] | mic [ms] | loopback [ms] | vol <0-100> | bright <0-100> | "
-                 "emotion <name> | cam_capture | ptt [press|release|long] | wifi <ssid> <pass> [backend_url] | "
-                 "pair <code> | talk [ms] | factory_reset CONFIRM");
+                 "emotion <name> | cam_capture | face_scan | face_track <on|off> | see [mode] [prompt] | "
+                 "ptt [press|release|long] | wifi <ssid> <pass> [backend_url] | pair <code> | talk [ms] | factory_reset CONFIRM");
     } else if (strcmp(cmd, "diag") == 0) {
         char uid[40];
         build_hardware_uid(uid, sizeof(uid));
@@ -479,6 +845,24 @@ static void handle_console_line(char *line) {
                  esp_err_to_name(err));
     } else if (strcmp(cmd, "cam_capture") == 0) {
         cmd_cam_capture();
+    } else if (strcmp(cmd, "face_scan") == 0) {
+        cmd_face_scan();
+    } else if (strcmp(cmd, "face_track") == 0) {
+        char *a1 = next_arg(&saveptr);
+        if (!a1 || (strcmp(a1, "on") != 0 && strcmp(a1, "off") != 0)) {
+            ESP_LOGW(TAG, "Usage: face_track <on|off> (currently=%s)", s_face_track_enabled ? "ON" : "OFF");
+            return;
+        }
+        s_face_track_enabled = (strcmp(a1, "on") == 0);
+        ESP_LOGI(TAG, "FACE_TRACK %s", s_face_track_enabled ? "ON" : "OFF");
+    } else if (strcmp(cmd, "see") == 0) {
+        char *a1 = next_arg(&saveptr);
+        const char *mode = a1 ? a1 : "describe";
+        while (*saveptr == ' ' || *saveptr == '\t') saveptr++;
+        const char *prompt = (saveptr && *saveptr != '\0')
+                                 ? saveptr
+                                 : "Mô tả ngắn gọn những gì bạn thấy trước mặt bằng tiếng Việt.";
+        cmd_see_turn(mode, prompt);
     } else if (strcmp(cmd, "ptt") == 0) {
         char *a1 = next_arg(&saveptr);
         nova_input_event_t ev = NOVA_INPUT_EVENT_PRESS;
@@ -493,6 +877,9 @@ static void handle_console_line(char *line) {
                 ESP_LOGW(TAG, "Usage: ptt [press|release|long]");
                 return;
             }
+        }
+        if (ev == NOVA_INPUT_EVENT_PRESS) {
+            s_sw_ptt_trigger = true;
         }
         esp_err_t err = nova_input_trigger_event(ev);
         ESP_LOGI(TAG, "PTT_TRIGGER event=%s err=%s",
@@ -614,6 +1001,7 @@ void app_main(void) {
     ESP_LOGI(TAG, "=== NOVA AIoT Robot Firmware v0.1.0 (Phase 4B/4C/4D/4E) ===");
     s_cfg_mutex = xSemaphoreCreateMutex();
     s_audio_mutex = xSemaphoreCreateMutex();
+    s_vision_mutex = xSemaphoreCreateMutex();
 
     nova_sm_init();
     nova_emotion_init();
@@ -625,6 +1013,9 @@ void app_main(void) {
 
     if (nova_display_init() == ESP_OK) {
         nova_display_set_brightness(s_cfg.brightness);
+        if (nova_display_is_panel_ready()) {
+            xTaskCreate(nova_anim_task, "nova_anim", 4096, NULL, 3, NULL);
+        }
     }
     sync_state_and_display(NOVA_STATE_BOOTING, "boot_init", false, false);
 
@@ -646,6 +1037,7 @@ void app_main(void) {
     }
 
     xTaskCreate(ptt_worker_task, "nova_ptt", 8192, NULL, 5, &s_ptt_task_handle);
+    xTaskCreatePinnedToCore(nova_face_track_task, "nova_face_track", 8192, NULL, 3, NULL, 1);
     if (nova_input_init(NOVA_PIN_PTT_BUTTON, true, on_input_event) != ESP_OK) {
         ESP_LOGW(TAG, "nova_input_init failed; software PTT disabled");
     }

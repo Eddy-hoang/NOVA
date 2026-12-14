@@ -41,14 +41,16 @@ typedef struct {
     bool mic_active;
     bool cam_active;
     uint32_t anim_step;
+    int8_t gaze_x;
+    int8_t gaze_y;
 } nova_emotion_state_t;
 
 /* --- LVGL-Compatible 24-bit Color Tokens (RGB888) --- */
-#define NOVA_COLOR_BG_HEX              0x0B1020U
-#define NOVA_COLOR_SURFACE_HEX         0x111A2E
-#define NOVA_COLOR_BEZEL_HEX           0x1E293BU
+#define NOVA_COLOR_BG_HEX              0x050812U
+#define NOVA_COLOR_SURFACE_HEX         0x0D1528U
+#define NOVA_COLOR_BEZEL_HEX           0x18253EU
 #define NOVA_COLOR_EYE_IDLE_HEX        0x38BDF8U
-#define NOVA_COLOR_EYE_LISTEN_HEX      0x06B6D4U
+#define NOVA_COLOR_EYE_LISTEN_HEX      0x22D3EEU
 #define NOVA_COLOR_EYE_THINK_HEX       0xA855F7U
 #define NOVA_COLOR_EYE_SPEAK_HEX       0x38BDF8U
 #define NOVA_COLOR_EYE_HAPPY_HEX       0x22C55EU
@@ -56,6 +58,11 @@ typedef struct {
 #define NOVA_COLOR_EYE_SURPRISED_HEX   0xFACC15U
 #define NOVA_COLOR_EYE_SLEEP_HEX       0x64748BU
 #define NOVA_COLOR_EYE_ERROR_HEX       0xEF4444U
+#define NOVA_COLOR_EYE_GLOW_HEX        0x0E3A5CU
+#define NOVA_COLOR_PUPIL_HEX           0x082F49U
+#define NOVA_COLOR_SPARKLE_HEX         0xFFFFFFU
+#define NOVA_COLOR_CHEEK_HEX           0xF472B6U
+#define NOVA_COLOR_CHEEK_DIM_HEX       0x831843U
 #define NOVA_COLOR_HIGHLIGHT_HEX       0xE0F2FEU
 #define NOVA_COLOR_MOUTH_HEX           0xE2E8F0U
 #define NOVA_COLOR_MIC_ACTIVE_HEX      0x10B981U
@@ -94,6 +101,9 @@ void nova_emotion_set_mic_active(bool mic_active);
 
 /** Update camera privacy indicator only. */
 void nova_emotion_set_cam_active(bool cam_active);
+
+/** Update eye-gaze offset in normalized coordinates [-100 .. +100]. */
+void nova_emotion_set_gaze(int8_t gaze_x, int8_t gaze_y);
 
 /** Advance animation phase counter by 1 and return new tick value. */
 uint32_t nova_emotion_tick(void);

@@ -10,6 +10,9 @@ import com.nova.robot.RobotService.RobotAuthContext;
 import com.nova.robot.RobotService.RobotDto;
 import com.nova.robot.RobotService.RobotProvisionResponse;
 import com.nova.security.CurrentUser;
+import com.nova.vision.VisionDtos.RobotVisionAnalyzeRequest;
+import com.nova.vision.VisionDtos.RobotVisionAnalyzeResponse;
+import com.nova.vision.VisionService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -36,10 +39,15 @@ public class RobotController {
 
     private final RobotService robotService;
     private final ConversationService conversationService;
+    private final VisionService visionService;
 
-    public RobotController(RobotService robotService, ConversationService conversationService) {
+    public RobotController(
+            RobotService robotService,
+            ConversationService conversationService,
+            VisionService visionService) {
         this.robotService = robotService;
         this.conversationService = conversationService;
+        this.visionService = visionService;
     }
 
     @GetMapping
@@ -85,6 +93,24 @@ public class RobotController {
                                                 "Valid X-Device-Token header is required."));
         return conversationService.processRobotVoiceTurn(
                 authCtx.robotId(), authCtx.tenantId(), req, idempotencyKey);
+    }
+
+    @PostMapping("/vision-analyze")
+    public RobotVisionAnalyzeResponse robotVisionAnalyze(
+            @RequestHeader(value = "X-Device-Token", required = false) String deviceToken,
+            @Valid @RequestBody RobotVisionAnalyzeRequest req) {
+        RobotAuthContext authCtx =
+                robotService
+                        .authenticateDeviceToken(deviceToken)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                HttpStatus.UNAUTHORIZED,
+                                                "ROBOT_UNAUTHORIZED",
+                                                "Unauthorized Robot",
+                                                "unauthorized",
+                                                "Valid X-Device-Token header is required."));
+        return visionService.analyzeForRobot(authCtx.tenantId(), authCtx.robotId(), req);
     }
 
     @PatchMapping("/{robotId}/settings")

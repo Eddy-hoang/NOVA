@@ -4,8 +4,11 @@
 #include <string.h>
 
 #include "driver/ledc.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "sdkconfig.h"
 
 #ifdef CONFIG_NOVA_LCD_ENABLE_ST7789
@@ -48,14 +51,34 @@
 static esp_lcd_panel_handle_t s_panel = NULL;
 static uint16_t *s_frame_buf = NULL;
 static uint16_t *s_dma_strip = NULL;
+static SemaphoreHandle_t s_trans_done_sem = NULL;
 #endif
 
 static const char *TAG = "nova_display";
 static bool s_bl_ready = false;
 static bool s_panel_ready = false;
+static SemaphoreHandle_t s_disp_mutex = NULL;
+
+#ifdef CONFIG_NOVA_LCD_ENABLE_ST7789
+static bool IRAM_ATTR on_lcd_trans_done(esp_lcd_panel_io_handle_t panel_io,
+                                        esp_lcd_panel_io_event_data_t *edata,
+                                        void *user_ctx) {
+    (void)panel_io;
+    (void)edata;
+    BaseType_t hp_woken = pdFALSE;
+    SemaphoreHandle_t sem = (SemaphoreHandle_t)user_ctx;
+    if (sem) {
+        xSemaphoreGiveFromISR(sem, &hp_woken);
+    }
+    return hp_woken == pdTRUE;
+}
+#endif
 
 esp_err_t nova_display_init(void) {
     nova_emotion_init();
+    if (!s_disp_mutex) {
+        s_disp_mutex = xSemaphoreCreateMutex();
+    }
 
     ledc_timer_config_t timer_cfg = {
         .speed_mode = LEDC_LOW_SPEED_MODE,
@@ -108,15 +131,21 @@ esp_err_t nova_display_init(void) {
         return err;
     }
 
+    if (!s_trans_done_sem) {
+        s_trans_done_sem = xSemaphoreCreateBinary();
+    }
+
     esp_lcd_panel_io_handle_t io_handle = NULL;
     esp_lcd_panel_io_spi_config_t io_config = {
         .dc_gpio_num = NOVA_PIN_LCD_DC,
         .cs_gpio_num = NOVA_PIN_LCD_CS,
-        .pclk_hz = 20 * 1000 * 1000,
+        .pclk_hz = 26 * 1000 * 1000,
         .lcd_cmd_bits = 8,
         .lcd_param_bits = 8,
         .spi_mode = 0,
-        .trans_queue_depth = 10,
+        .trans_queue_depth = 4,
+        .on_color_trans_done = on_lcd_trans_done,
+        .user_ctx = s_trans_done_sem,
     };
     err = esp_lcd_new_panel_io_spi((esp_lcd_spi_bus_handle_t)NOVA_LCD_SPI_HOST, &io_config, &io_handle);
     if (err != ESP_OK) {
@@ -211,11 +240,15 @@ esp_err_t nova_display_draw_emotion(nova_emotion_t emotion,
                                     bool mic_active,
                                     bool cam_active,
                                     uint32_t anim_step) {
+    nova_emotion_state_t cur;
+    nova_emotion_get_state(&cur);
     nova_emotion_state_t st = {
         .emotion = emotion < NOVA_EMOTION_COUNT ? emotion : NOVA_EMOTION_IDLE,
         .mic_active = mic_active,
         .cam_active = cam_active,
         .anim_step = anim_step,
+        .gaze_x = cur.gaze_x,
+        .gaze_y = cur.gaze_y,
     };
     nova_emotion_set_state(&st);
 
@@ -232,9 +265,14 @@ esp_err_t nova_display_draw_emotion(nova_emotion_t emotion,
         return ESP_ERR_NO_MEM;
     }
 
+    if (s_disp_mutex && xSemaphoreTake(s_disp_mutex, pdMS_TO_TICKS(150)) != pdTRUE) {
+        return ESP_ERR_TIMEOUT;
+    }
+
     esp_err_t err = nova_emotion_render_rgb565_frame(
         s_frame_buf, (uint16_t)NOVA_LCD_WIDTH, (uint16_t)NOVA_LCD_HEIGHT, &st, true);
     if (err != ESP_OK) {
+        if (s_disp_mutex) xSemaphoreGive(s_disp_mutex);
         return err;
     }
 
@@ -246,15 +284,30 @@ esp_err_t nova_display_draw_emotion(nova_emotion_t emotion,
             }
             size_t copy_bytes = (size_t)NOVA_LCD_WIDTH * (size_t)lines * sizeof(uint16_t);
             memcpy(s_dma_strip, &s_frame_buf[(size_t)y * NOVA_LCD_WIDTH], copy_bytes);
+            if (s_trans_done_sem) {
+                (void)xSemaphoreTake(s_trans_done_sem, 0);
+            }
             err = esp_lcd_panel_draw_bitmap(s_panel, 0, y, NOVA_LCD_WIDTH, y + lines, s_dma_strip);
             if (err != ESP_OK) {
+                if (s_disp_mutex) xSemaphoreGive(s_disp_mutex);
                 return err;
             }
+            if (s_trans_done_sem && xSemaphoreTake(s_trans_done_sem, pdMS_TO_TICKS(200)) != pdTRUE) {
+                ESP_LOGW(TAG, "ST7789 DMA strip transfer timeout at y=%d", y);
+                if (s_disp_mutex) xSemaphoreGive(s_disp_mutex);
+                return ESP_ERR_TIMEOUT;
+            }
         }
+        if (s_disp_mutex) xSemaphoreGive(s_disp_mutex);
         return ESP_OK;
     }
 
-    return esp_lcd_panel_draw_bitmap(s_panel, 0, 0, NOVA_LCD_WIDTH, NOVA_LCD_HEIGHT, s_frame_buf);
+    err = esp_lcd_panel_draw_bitmap(s_panel, 0, 0, NOVA_LCD_WIDTH, NOVA_LCD_HEIGHT, s_frame_buf);
+    if (err == ESP_OK && s_trans_done_sem) {
+        (void)xSemaphoreTake(s_trans_done_sem, pdMS_TO_TICKS(500));
+    }
+    if (s_disp_mutex) xSemaphoreGive(s_disp_mutex);
+    return err;
 #else
     ESP_LOGI(TAG, "UI Emotion=%s | mic=%s | cam=%s | step=%lu",
              nova_emotion_name(st.emotion),

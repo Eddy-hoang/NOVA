@@ -4,6 +4,10 @@ import com.nova.audit.AuditService;
 import com.nova.common.ApiException;
 import com.nova.integration.ai.AiEngineClient;
 import com.nova.integration.ai.AiEngineDtos;
+import com.nova.user.User;
+import com.nova.user.UserRepository;
+import com.nova.vision.VisionDtos.RobotVisionAnalyzeRequest;
+import com.nova.vision.VisionDtos.RobotVisionAnalyzeResponse;
 import com.nova.vision.VisionDtos.VisionAnalysisDto;
 import com.nova.vision.VisionDtos.VisionAnalyzeRequest;
 import com.nova.vision.VisionDtos.VisionHistoryResponse;
@@ -35,14 +39,17 @@ public class VisionService {
     private final VisionAnalysisRepository visionRepository;
     private final AiEngineClient aiEngineClient;
     private final AuditService auditService;
+    private final UserRepository userRepository;
 
     public VisionService(
             VisionAnalysisRepository visionRepository,
             AiEngineClient aiEngineClient,
-            AuditService auditService) {
+            AuditService auditService,
+            UserRepository userRepository) {
         this.visionRepository = visionRepository;
         this.aiEngineClient = aiEngineClient;
         this.auditService = auditService;
+        this.userRepository = userRepository;
     }
 
     @Transactional
@@ -103,10 +110,11 @@ public class VisionService {
                         ? request.prompt().trim()
                         : null;
 
+        String aiMode = mapModeForAiEngine(mode);
         AiEngineDtos.VisionAnalyzeResponse aiRes =
                 aiEngineClient.analyzeImage(
                         new AiEngineDtos.VisionAnalyzeRequest(
-                                tenantId, mode, prompt, cleanBase64, mimeType));
+                                tenantId, aiMode, prompt, cleanBase64, mimeType));
 
         VisionAnalysis saved =
                 visionRepository.save(
@@ -114,7 +122,7 @@ public class VisionService {
                                 UUID.randomUUID(),
                                 tenantId,
                                 userId,
-                                aiRes.mode() != null ? aiRes.mode() : mode,
+                                mode,
                                 prompt,
                                 mimeType,
                                 aiRes.extractedText(),
@@ -171,6 +179,111 @@ public class VisionService {
                                                 v.getCreatedAt()))
                         .toList();
         return new VisionHistoryResponse(items);
+    }
+
+    @Transactional
+    public RobotVisionAnalyzeResponse analyzeForRobot(
+            UUID tenantId, UUID robotId, RobotVisionAnalyzeRequest request) {
+        User owner =
+                userRepository
+                        .findFirstByTenantIdOrderByCreatedAtAsc(tenantId)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                HttpStatus.FORBIDDEN,
+                                                "ROBOT_OWNER_NOT_FOUND",
+                                                "Robot Owner Not Found",
+                                                "forbidden",
+                                                "No owning user exists for this robot tenant."));
+
+        String effectiveMode =
+                request.mode() != null && !request.mode().isBlank()
+                        ? request.mode().trim()
+                        : "describe";
+        String effectivePrompt =
+                request.prompt() != null && !request.prompt().isBlank()
+                        ? request.prompt().trim()
+                        : "Mô tả ngắn gọn những gì bạn thấy trước mặt bằng tiếng Việt.";
+
+        VisionAnalysisDto analyzed =
+                analyze(
+                        tenantId,
+                        owner.getId(),
+                        new VisionAnalyzeRequest(
+                                effectiveMode,
+                                effectivePrompt,
+                                request.imageBase64(),
+                                request.mimeType()));
+
+        auditService.record(
+                tenantId,
+                owner.getId(),
+                "ROBOT",
+                "ROBOT_VISION_ANALYZED",
+                "ROBOT",
+                robotId,
+                "SUCCESS",
+                Map.of("analysisId", analyzed.id().toString(), "mode", analyzed.mode()));
+
+        boolean wantSpeech = request.speakReply() == null || request.speakReply();
+        String audioBase64 = null;
+        String audioFormat = null;
+        Integer sampleRateHz = null;
+
+        if (wantSpeech) {
+            String speechSource =
+                    analyzed.summary() != null && !analyzed.summary().isBlank()
+                            ? analyzed.summary()
+                            : analyzed.extractedText();
+            String speechText = sanitizeForSpeech(speechSource);
+            if (!speechText.isBlank()) {
+                try {
+                    AiEngineDtos.TtsResponse tts =
+                            aiEngineClient.synthesizeSpeech(
+                                    new AiEngineDtos.TtsRequest(
+                                            speechText, "vi", 16000, "IDLE"));
+                    audioBase64 = tts.audioBase64();
+                    audioFormat = tts.format();
+                    sampleRateHz = tts.sampleRateHz();
+                } catch (RuntimeException ignored) {
+                    // Degrade gracefully so vision result still returns if TTS is temporarily unavailable
+                }
+            }
+        }
+
+        return new RobotVisionAnalyzeResponse(
+                analyzed.id(),
+                analyzed.mode(),
+                analyzed.extractedText(),
+                analyzed.summary(),
+                analyzed.provider(),
+                analyzed.model(),
+                audioBase64,
+                audioFormat,
+                sampleRateHz,
+                analyzed.latencyMs());
+    }
+
+    private static String mapModeForAiEngine(String mode) {
+        return switch (mode) {
+            case "ocr" -> "OCR";
+            case "explain", "solve", "summarize" -> "STUDY_ASSIST";
+            default -> "DESCRIBE";
+        };
+    }
+
+    private static String sanitizeForSpeech(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        String cleaned =
+                raw.replaceAll("[*`#_~>|\\[\\]]", " ")
+                        .replaceAll("\\s+", " ")
+                        .trim();
+        if (cleaned.length() > 380) {
+            cleaned = cleaned.substring(0, 377).trim() + "...";
+        }
+        return cleaned;
     }
 
     private static String stripDataUrlPrefix(String raw) {

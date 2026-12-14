@@ -388,8 +388,10 @@ def test_camera_on_demand_contract_and_kconfig_guard() -> None:
     assert "xTaskCreate" not in cam_c
     assert "while (1)" not in cam_c
     assert "for (;;)" not in cam_c
-    assert "esp_cam_ctlr_start" in cam_c
-    assert "esp_cam_ctlr_stop" in cam_c
+    assert "esp_camera_init" in cam_c
+    assert "esp_camera_fb_get" in cam_c
+    assert "esp_camera_fb_return" in cam_c
+    assert "esp_camera_deinit" in cam_c
     assert "nova_emotion_set_cam_active" in cam_c
 
 
@@ -414,7 +416,7 @@ def test_kconfig_and_sdkconfig_keep_unverified_hardware_disabled() -> None:
     sdk_def = SDKCONFIG_DEFAULTS.read_text(encoding="utf-8")
 
     # All unverified hardware flags must exist and default to n
-    for flag in ("NOVA_LCD_ENABLE_ST7789", "NOVA_CAMERA_VERIFIED", "NOVA_PTT_GPIO_VERIFIED"):
+    for flag in ("NOVA_LCD_ENABLE_ST7789", "NOVA_CAMERA_VERIFIED", "NOVA_PTT_GPIO_VERIFIED", "NOVA_EDGE_VISION_ENABLE"):
         block_match = re.search(rf"config\s+{flag}\b(.*?)(?=\n\s*(?:config|endmenu)\b)", kconfig, re.S)
         assert block_match, f"Missing Kconfig entry {flag}"
         block = block_match.group(1)

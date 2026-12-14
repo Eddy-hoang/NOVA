@@ -28,6 +28,15 @@ esp_err_t nova_protocol_voice_turn(const nova_runtime_config_t *cfg,
                                    uint8_t **out_wav_reply,
                                    size_t *out_wav_reply_len);
 
+/** Upload JPEG snapshot to /api/v1/robots/vision-analyze via X-Device-Token and decode reply WAV (if present). */
+esp_err_t nova_protocol_vision_turn(const nova_runtime_config_t *cfg,
+                                    const uint8_t *jpg_in,
+                                    size_t jpg_in_len,
+                                    const char *mode,
+                                    const char *prompt,
+                                    uint8_t **out_wav_reply,
+                                    size_t *out_wav_reply_len);
+
 /** Log internal heap, min free heap, PSRAM free bytes, and task stack high-water mark. */
 void nova_diag_log_resources(const char *phase_label);
 

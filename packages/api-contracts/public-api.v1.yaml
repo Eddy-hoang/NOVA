@@ -241,6 +241,36 @@ paths:
         '401':
           $ref: '#/components/responses/UnauthorizedProblem'
 
+  /robots/vision-analyze:
+    post:
+      tags: [Robots, Vision]
+      operationId: robotVisionAnalyze
+      summary: Analyze a camera snapshot from a paired robot and optionally synthesize a Vietnamese TTS reply
+      security: []
+      parameters:
+        - name: X-Device-Token
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RobotVisionAnalyzeRequest'
+      responses:
+        '200':
+          description: Robot vision analysis completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RobotVisionAnalyzeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequestProblem'
+        '401':
+          $ref: '#/components/responses/UnauthorizedProblem'
+
   /devices:
     get:
       tags: [Devices]
@@ -2850,6 +2880,50 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VisionAnalysisDto'
+
+    RobotVisionAnalyzeRequest:
+      type: object
+      required: [imageBase64, mimeType]
+      properties:
+        imageBase64:
+          type: string
+        mimeType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        mode:
+          type: [string, 'null']
+          enum: [ocr, explain, solve, describe, summarize, null]
+        prompt:
+          type: [string, 'null']
+          maxLength: 1000
+        speakReply:
+          type: [boolean, 'null']
+
+    RobotVisionAnalyzeResponse:
+      type: object
+      required: [id, mode]
+      properties:
+        id:
+          type: string
+          format: uuid
+        mode:
+          type: string
+        extractedText:
+          type: [string, 'null']
+        summary:
+          type: [string, 'null']
+        provider:
+          type: [string, 'null']
+        model:
+          type: [string, 'null']
+        audioBase64:
+          type: [string, 'null']
+        audioFormat:
+          type: [string, 'null']
+        sampleRateHz:
+          type: [integer, 'null']
+        latencyMs:
+          type: [integer, 'null']
 
     TutorMessageDto:
       type: object

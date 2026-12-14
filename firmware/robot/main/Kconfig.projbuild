@@ -63,9 +63,16 @@ menu "NOVA AIoT Robot Configuration"
             Enable optional LVGL canvas integration hooks in nova_emotion (requires lvgl component).
 
     config NOVA_CAMERA_VERIFIED
-        bool "Enable OV3660 Camera Driver (enable only after verifying camera pinout)"
+        bool "Enable Camera Driver OV3660/GC2145/OV2640 (enable only after verifying camera pinout)"
         default n
         help
-            Keep disabled until physical DVP camera pinout is verified on this board.
+            Keep disabled until physical DVP camera pinout is verified on this board. Uses espressif/esp32-camera (SCCB driver_ng).
+
+    config NOVA_EDGE_VISION_ENABLE
+        bool "Enable On-Device ESP-WHO / ESP-DL Face Detection & Eye-Gaze Tracking"
+        default n
+        depends on NOVA_CAMERA_VERIFIED
+        help
+            Enable on-device HumanFaceDetect (espressif/esp-dl + espressif/human_face_detect) for eye-tracking and presence wake.
 
 endmenu

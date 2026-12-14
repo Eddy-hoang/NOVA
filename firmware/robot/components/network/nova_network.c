@@ -298,6 +298,135 @@ esp_err_t nova_protocol_voice_turn(const nova_runtime_config_t *cfg,
     return ESP_OK;
 }
 
+esp_err_t nova_protocol_vision_turn(const nova_runtime_config_t *cfg,
+                                    const uint8_t *jpg_in,
+                                    size_t jpg_in_len,
+                                    const char *mode,
+                                    const char *prompt,
+                                    uint8_t **out_wav_reply,
+                                    size_t *out_wav_reply_len) {
+    if (!cfg || cfg->device_token[0] == '\0' || !jpg_in || jpg_in_len == 0 || !out_wav_reply || !out_wav_reply_len) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    *out_wav_reply = NULL;
+    *out_wav_reply_len = 0;
+
+    size_t b64_cap = ((jpg_in_len + 2) / 3) * 4 + 16;
+    unsigned char *b64 = heap_caps_malloc(b64_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!b64) return ESP_ERR_NO_MEM;
+    size_t b64_len = 0;
+    if (mbedtls_base64_encode(b64, b64_cap, &b64_len, jpg_in, jpg_in_len) != 0) {
+        free(b64);
+        return ESP_FAIL;
+    }
+    b64[b64_len] = '\0';
+
+    cJSON *body = cJSON_CreateObject();
+    if (!body) {
+        free(b64);
+        return ESP_ERR_NO_MEM;
+    }
+    cJSON_AddStringToObject(body, "imageBase64", (const char *)b64);
+    free(b64);
+    cJSON_AddStringToObject(body, "mimeType", "image/jpeg");
+    cJSON_AddStringToObject(body, "mode", (mode && mode[0] != '\0') ? mode : "describe");
+    if (prompt && prompt[0] != '\0') {
+        cJSON_AddStringToObject(body, "prompt", prompt);
+    }
+    cJSON_AddBoolToObject(body, "speakReply", true);
+
+    char *req_body = cJSON_PrintUnformatted(body);
+    cJSON_Delete(body);
+    if (!req_body) {
+        return ESP_ERR_NO_MEM;
+    }
+
+    char url[192];
+    snprintf(url, sizeof(url), "%s/robots/vision-analyze", cfg->backend_base_url);
+
+    const size_t resp_cap = 1536 * 1024;
+    psram_http_resp_t resp_buf = {
+        .buf = heap_caps_calloc(1, resp_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT),
+        .len = 0,
+        .cap = resp_cap,
+        .overflow = false,
+    };
+    if (!resp_buf.buf) {
+        free(req_body);
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_http_client_config_t http_cfg = {
+        .url = url,
+        .method = HTTP_METHOD_POST,
+        .timeout_ms = 45000,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .disable_auto_redirect = true,
+        .event_handler = http_event_handler,
+        .user_data = &resp_buf,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&http_cfg);
+    esp_http_client_set_header(client, "Content-Type", "application/json");
+    esp_http_client_set_header(client, "X-Device-Token", cfg->device_token);
+    esp_http_client_set_post_field(client, req_body, (int)strlen(req_body));
+
+    esp_err_t err = esp_http_client_perform(client);
+    int status = esp_http_client_get_status_code(client);
+    free(req_body);
+    esp_http_client_cleanup(client);
+
+    if (err != ESP_OK || status != 200 || resp_buf.overflow || resp_buf.len == 0) {
+        ESP_LOGE(TAG, "Vision turn failed (err=%d status=%d len=%u body=%.200s)",
+                 (int)err, status, (unsigned)resp_buf.len,
+                 (resp_buf.buf && resp_buf.len > 0) ? resp_buf.buf : "");
+        free(resp_buf.buf);
+        return ESP_FAIL;
+    }
+
+    cJSON *resp = cJSON_Parse(resp_buf.buf);
+    free(resp_buf.buf);
+    if (!resp) {
+        ESP_LOGE(TAG, "Failed to parse vision-analyze JSON response");
+        return ESP_FAIL;
+    }
+
+    const cJSON *summary = cJSON_GetObjectItem(resp, "summary");
+    const cJSON *extracted = cJSON_GetObjectItem(resp, "extractedText");
+    const cJSON *audio_b64 = cJSON_GetObjectItem(resp, "audioBase64");
+
+    ESP_LOGI(TAG, "Vision Summary: %s", cJSON_IsString(summary) ? summary->valuestring : "(none)");
+    if (cJSON_IsString(extracted) && extracted->valuestring[0] != '\0') {
+        ESP_LOGI(TAG, "Vision OCR    : %s", extracted->valuestring);
+    }
+
+    if (!cJSON_IsString(audio_b64) || audio_b64->valuestring[0] == '\0') {
+        cJSON_Delete(resp);
+        return ESP_OK;
+    }
+
+    size_t b64_in_len = strlen(audio_b64->valuestring);
+    size_t wav_cap = (b64_in_len * 3) / 4 + 16;
+    uint8_t *wav_out = heap_caps_malloc(wav_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!wav_out) {
+        cJSON_Delete(resp);
+        return ESP_ERR_NO_MEM;
+    }
+
+    size_t wav_len = 0;
+    int dec_rc = mbedtls_base64_decode(wav_out, wav_cap, &wav_len,
+                                       (const unsigned char *)audio_b64->valuestring, b64_in_len);
+    cJSON_Delete(resp);
+    if (dec_rc != 0 || wav_len < 44) {
+        free(wav_out);
+        ESP_LOGE(TAG, "Vision TTS Base64 decode failed (rc=%d wav_len=%u)", dec_rc, (unsigned)wav_len);
+        return ESP_FAIL;
+    }
+
+    *out_wav_reply = wav_out;
+    *out_wav_reply_len = wav_len;
+    return ESP_OK;
+}
+
 void nova_diag_log_resources(const char *phase_label) {
     size_t int_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     size_t int_min = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);

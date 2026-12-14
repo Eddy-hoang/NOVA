@@ -31,4 +31,23 @@ public final class VisionDtos {
             Instant createdAt) {}
 
     public record VisionHistoryResponse(List<VisionAnalysisDto> items) {}
+
+    public record RobotVisionAnalyzeRequest(
+            @NotBlank String imageBase64,
+            @NotBlank @Size(max = 64) String mimeType,
+            @Size(max = 24) String mode,
+            @Size(max = 1000) String prompt,
+            Boolean speakReply) {}
+
+    public record RobotVisionAnalyzeResponse(
+            UUID id,
+            String mode,
+            String extractedText,
+            String summary,
+            String provider,
+            String model,
+            String audioBase64,
+            String audioFormat,
+            Integer sampleRateHz,
+            Integer latencyMs) {}
 }

@@ -464,7 +464,7 @@ static void test_emotion_render_rgb565_all_9_distinct_non_blank(void) {
     const uint16_t bg_px = NOVA_RGB888_TO_RGB565(NOVA_COLOR_BG_HEX);
 
     /* Error-handling checks */
-    nova_emotion_state_t st_err_check = {NOVA_EMOTION_IDLE, false, false, 0};
+    nova_emotion_state_t st_err_check = {NOVA_EMOTION_IDLE, false, false, 0, 0, 0};
     uint16_t scratch[64 * 64];
     ASSERT_EQ_INT(ESP_ERR_INVALID_ARG, nova_emotion_render_rgb565_frame(NULL, W, H, &st_err_check, false));
     ASSERT_EQ_INT(ESP_ERR_INVALID_ARG, nova_emotion_render_rgb565_frame(scratch, W, H, NULL, false));
@@ -510,15 +510,15 @@ static void test_emotion_render_rgb565_all_9_distinct_non_blank(void) {
     /* Verify single-band full-height render matches full-frame rendering pixel-for-pixel. */
     uint16_t *banded = (uint16_t *)malloc(px_count * sizeof(uint16_t));
     ASSERT_TRUE(banded != NULL);
-    nova_emotion_state_t st_band = {NOVA_EMOTION_HAPPY, true, false, 1};
+    nova_emotion_state_t st_band = {NOVA_EMOTION_HAPPY, true, false, 1, 0, 0};
     ASSERT_EQ_INT(ESP_OK, nova_emotion_render_rgb565_frame(frames[0], W, H, &st_band, false));
     ASSERT_EQ_INT(ESP_OK, nova_emotion_render_rgb565_band(banded, W, H, 0, H, &st_band, false));
     ASSERT_EQ_INT(0, memcmp(frames[0], banded, px_count * sizeof(uint16_t)));
 
     /* Verify privacy flags visibly alter rendered pixels */
-    nova_emotion_state_t st_no_priv = {NOVA_EMOTION_IDLE, false, false, 0};
-    nova_emotion_state_t st_mic_priv = {NOVA_EMOTION_IDLE, true, false, 0};
-    nova_emotion_state_t st_cam_priv = {NOVA_EMOTION_IDLE, false, true, 0};
+    nova_emotion_state_t st_no_priv = {NOVA_EMOTION_IDLE, false, false, 0, 0, 0};
+    nova_emotion_state_t st_mic_priv = {NOVA_EMOTION_IDLE, true, false, 0, 0, 0};
+    nova_emotion_state_t st_cam_priv = {NOVA_EMOTION_IDLE, false, true, 0, 0, 0};
     ASSERT_EQ_INT(ESP_OK, nova_emotion_render_rgb565_frame(frames[0], W, H, &st_no_priv, false));
     ASSERT_EQ_INT(ESP_OK, nova_emotion_render_rgb565_frame(frames[1], W, H, &st_mic_priv, false));
     ASSERT_EQ_INT(ESP_OK, nova_emotion_render_rgb565_frame(frames[2], W, H, &st_cam_priv, false));
@@ -599,6 +599,41 @@ static void test_emotion_render_rgb565_multiband_strip_parity(void) {
     free(full_fb);
 }
 
+static void test_emotion_gaze_clamping_and_render_shift(void) {
+    nova_emotion_init();
+    nova_emotion_set_gaze((int8_t)-127, (int8_t)127);
+    nova_emotion_state_t st;
+    nova_emotion_get_state(&st);
+    ASSERT_EQ_INT(-100, st.gaze_x);
+    ASSERT_EQ_INT(100, st.gaze_y);
+
+    enum { W = 240, H = 240 };
+    const size_t px_count = (size_t)W * H;
+    uint16_t *left_fb = (uint16_t *)malloc(px_count * sizeof(uint16_t));
+    uint16_t *right_fb = (uint16_t *)malloc(px_count * sizeof(uint16_t));
+    uint16_t *banded_fb = (uint16_t *)malloc(px_count * sizeof(uint16_t));
+    ASSERT_TRUE(left_fb != NULL);
+    ASSERT_TRUE(right_fb != NULL);
+    ASSERT_TRUE(banded_fb != NULL);
+
+    nova_emotion_state_t st_left = {NOVA_EMOTION_IDLE, false, true, 1, -100, 0};
+    nova_emotion_state_t st_right = {NOVA_EMOTION_IDLE, false, true, 1, 100, 0};
+    ASSERT_EQ_INT(ESP_OK, nova_emotion_render_rgb565_frame(left_fb, W, H, &st_left, false));
+    ASSERT_EQ_INT(ESP_OK, nova_emotion_render_rgb565_frame(right_fb, W, H, &st_right, false));
+    ASSERT_TRUE(memcmp(left_fb, right_fb, px_count * sizeof(uint16_t)) != 0);
+
+    for (uint16_t y = 0; y < H; y += 40) {
+        ASSERT_EQ_INT(ESP_OK,
+                      nova_emotion_render_rgb565_band(banded_fb + (size_t)y * W, W, H, y, 40, &st_right, false));
+    }
+    ASSERT_EQ_INT(0, memcmp(right_fb, banded_fb, px_count * sizeof(uint16_t)));
+
+    free(banded_fb);
+    free(right_fb);
+    free(left_fb);
+    nova_emotion_set_gaze(0, 0);
+}
+
 static void test_ota_pending_boot(void) {
     ASSERT_EQ_INT(NOVA_OTA_WAIT, nova_ota_decide(false, false, 90000000));
     ASSERT_EQ_INT(NOVA_OTA_WAIT, nova_ota_decide(false, true, 10000000));
@@ -617,6 +652,7 @@ int main(void) {
     run_test("emotion_names_mapping_decoupling_and_privacy", test_emotion_names_mapping_decoupling_and_privacy);
     run_test("emotion_render_rgb565_all_9_distinct_non_blank", test_emotion_render_rgb565_all_9_distinct_non_blank);
     run_test("emotion_render_rgb565_multiband_strip_parity", test_emotion_render_rgb565_multiband_strip_parity);
+    run_test("emotion_gaze_clamping_and_render_shift", test_emotion_gaze_clamping_and_render_shift);
 
     printf("[C_UNIT_SUMMARY] tests=%d assertions_passed=%d assertions_failed=%d\n",
            g_tests_run, g_assertions_passed, g_assertions_failed);

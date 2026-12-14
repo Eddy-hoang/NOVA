@@ -144,6 +144,24 @@ class Phase8RagMemoryLearningIntegrationTest {
             return;
         }
 
+        if ("POST".equals(method) && "/internal/v1/speech/tts".equals(path)) {
+            String fakeWavB64 = Base64.getEncoder().encodeToString(new byte[] {'R', 'I', 'F', 'F', 0, 0, 0, 0});
+            writeJson(
+                    exchange,
+                    200,
+                    Map.of(
+                            "audioBase64", fakeWavB64,
+                            "sampleRateHz", 16000,
+                            "format", "WAV",
+                            "channels", 1,
+                            "contentType", "audio/wav",
+                            "durationMs", 150,
+                            "provider", "mock-tts",
+                            "simulated", true,
+                            "latencyMs", 5));
+            return;
+        }
+
         if ("POST".equals(method) && "/internal/v1/learning/tutor".equals(path)) {
             writeJson(
                     exchange,
@@ -642,5 +660,68 @@ class Phase8RagMemoryLearningIntegrationTest {
         assertThat(logs).anyMatch(l -> "QUIZ_SUBMITTED".equals(l.getAction()));
         assertThat(logs).anyMatch(l -> "FLASHCARD_REVIEWED".equals(l.getAction()));
         assertThat(AI_CALLS).anyMatch(c -> c.startsWith("DELETE /internal/v1/rag/documents/"));
+    }
+
+    @Test
+    void robotVisionAnalyzeRequiresDeviceTokenAndReturnsTts() throws Exception {
+        String tinyImgB64 = Base64.getEncoder().encodeToString(new byte[] {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xD9});
+        String payload =
+                objectMapper.writeValueAsString(
+                        Map.of(
+                                "imageBase64", tinyImgB64,
+                                "mimeType", "image/jpeg",
+                                "mode", "describe",
+                                "speakReply", true));
+
+        mockMvc.perform(
+                        post("/api/v1/robots/vision-analyze")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(payload))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errorCode").value("ROBOT_UNAUTHORIZED"));
+
+        UserSession owner = registerUser("robot-vision-owner@nova.local");
+        MvcResult pairRes =
+                mockMvc.perform(
+                                post("/api/v1/robots/pairing-tokens")
+                                        .header("Authorization", "Bearer " + owner.token()))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        String code =
+                objectMapper
+                        .readTree(pairRes.getResponse().getContentAsString())
+                        .get("pairingCode")
+                        .asText();
+
+        MvcResult provRes =
+                mockMvc.perform(
+                                post("/api/v1/robots/provision")
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"hardwareUid\":\"vision-bot-001\",\"pairingCode\":\""
+                                                        + code
+                                                        + "\",\"firmwareVersion\":\"0.1.0\",\"name\":\"Vision Bot\"}"))
+                        .andExpect(status().isOk())
+                        .andReturn();
+        String deviceToken =
+                objectMapper
+                        .readTree(provRes.getResponse().getContentAsString())
+                        .get("deviceToken")
+                        .asText();
+
+        mockMvc.perform(
+                        post("/api/v1/robots/vision-analyze")
+                                .header("X-Device-Token", deviceToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").value("describe"))
+                .andExpect(jsonPath("$.summary").isNotEmpty())
+                .andExpect(jsonPath("$.audioBase64").isNotEmpty())
+                .andExpect(jsonPath("$.audioFormat").value("WAV"))
+                .andExpect(jsonPath("$.sampleRateHz").value(16000));
+
+        assertThat(auditLogRepository.findAll())
+                .anyMatch(l -> "ROBOT_VISION_ANALYZED".equals(l.getAction()));
     }
 }

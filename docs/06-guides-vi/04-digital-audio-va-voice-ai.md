@@ -2,6 +2,8 @@
 
 > **Trạng thái áp dụng trong NOVA:** Giải thích nền tảng cho Voice Phase A (Push-to-Talk MVP) và Phase B (Streaming) trong [Audio Protocol Spec](../03-contracts/websocket-mqtt-protocol.md).
 
+**Thực hành** · [Lần theo STT và TTS trong mã nguồn](08-ai-va-du-lieu.md) · [Bản đồ dự án](../README.md)
+
 ---
 
 ## 1. Digital Audio (Âm thanh Số)

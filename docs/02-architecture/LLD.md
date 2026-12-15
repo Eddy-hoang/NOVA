@@ -1,6 +1,6 @@
 # LLD — Low-Level Design: NOVA AIoT
 
-> **Trạng thái tài liệu:** Phase 0 — Design-Only Baseline. Các cấu trúc package và class dưới đây là bản thiết kế mục tiêu để triển khai ở Phase 2–3, **chưa có file source code thực tế**.
+> **Phase 0 · Design-Only / Planned.** Đây là thiết kế ban đầu. Dùng [bản đồ mã nguồn và kiểm thử](../README.md) để kiểm tra từng phần trong bản checkout của bạn.
 
 ---
 

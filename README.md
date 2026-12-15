@@ -1,14 +1,30 @@
 # NOVA AIoT — Trợ lý Robot AI, Học tập & Nhà thông minh
 
+NOVA kết hợp robot để bàn, trợ lý học tập và điều khiển nhà thông minh. Ví dụ, bạn có thể tìm hiểu cách hệ thống xử lý câu “Bật đèn bàn rồi bắt đầu học 25 phút”. Cùng một câu nhưng chỉ thao tác bật đèn cần phản hồi từ thiết bị.
 
-**NOVA AIoT** là nền tảng AIoT tích hợp 3 miền sản phẩm trên một hệ sinh thái thống nhất:
-1. **AI Companion:** Robot đồng hành để bàn dùng ESP32-S3 có khả năng giao tiếp giọng nói tự nhiên, biểu cảm màn hình LVGL và tương tác cảm xúc.
-2. **AI Learning Assistant:** Trợ lý học tập tích hợp Pomodoro, nhắc nhở lịch học, hỏi đáp tài liệu bằng RAG (pgvector) và OCR/Vision hỗ trợ bài tập.
-3. **AIoT Smart Hub:** Trung tâm điều khiển thiết bị thông minh qua giọng nói, Web Dashboard và Mobile App sử dụng MQTT/TLS với kiểm soát quyền chặt chẽ.
+**Mới tham gia?** [Bắt đầu với bản đồ dự án](docs/README.md) · [Theo dấu một lệnh bật đèn](docs/06-guides-vi/07-lenh-bat-den.md) · [Hiểu AI, giọng nói và dữ liệu](docs/06-guides-vi/08-ai-va-du-lieu.md) · [Chạy local và tìm lỗi](docs/06-guides-vi/09-thuc-hanh-local.md)
 
----
+> **Phạm vi** · Kiến trúc và hợp đồng Phase 0 là **Design-Only / Planned**. Repo có mã và kiểm thử để đối chiếu. [Biên bản đánh giá v1.0](docs/audit/final-acceptance/18-final-release-decision.md) ghi **HOLD**, phù hợp demo có kiểm soát. Xem [việc còn mở](docs/audit/final-acceptance/15-remaining-work.md) trước khi lên kế hoạch triển khai.
 
-## Kiến trúc tổng thể (Java Business Backend + Python AI Engine)
+## Setup — chuẩn bị Web trên Windows
+
+Cần Node.js 22 và npm. Từ thư mục gốc của bản clone mới, chạy trong PowerShell. Lệnh đầu cài đúng các phiên bản trong lockfile và tạo lại thư mục `node_modules` của Web.
+
+```powershell
+npm.cmd --prefix apps/web ci
+```
+
+## Quickstart — thử luồng IoT
+
+```powershell
+npm.cmd --prefix apps/web test -- src/__tests__/robots-iot.test.tsx
+```
+
+Vitest chạy giao diện với phản hồi giả lập. Tìm kết quả `passed` và xem [test bật/tắt](apps/web/src/__tests__/robots-iot.test.tsx) để biết khi nào Web đổi từ chờ sang thành công. Bài này chạy độc lập với Docker, khóa AI và ESP32.
+
+Muốn mở giao diện? Chạy `npm.cmd --prefix apps/web run dev` rồi vào [localhost:5173](http://localhost:5173). Đăng nhập cần backend. Xem [hướng dẫn local](docs/06-guides-vi/09-thuc-hanh-local.md) và [quy trình đóng góp](CONTRIBUTING.md).
+
+## Kiến trúc mục tiêu · Design-Only / Planned
 
 ```mermaid
 flowchart LR
@@ -32,16 +48,16 @@ flowchart LR
     end
 
     subgraph Infra["Hạ tầng & Dữ liệu"]
-        PGCore[("PostgreSQL schema: core<br/>(Flyway - nova_core_app)")]
-        PGAI[("PostgreSQL + pgvector schema: ai<br/>(Alembic - nova_ai_app)")]
+        PGCore[("PostgreSQL schema: core<br/>(Flyway / runtime nova_core_app)")]
+        PGAI[("PostgreSQL + pgvector schema: ai<br/>(Alembic / runtime nova_ai_app)")]
         Broker["Mosquitto<br/>MQTT/TLS Broker"]
     end
 
     Web & Mobile <-->|"HTTPS REST + WSS"| GW
-    Robot <-->|"WSS (Audio) / MQTT/TLS"| GW
+    Robot <-->|"WSS (Audio)"| GW
     GW --> Biz
     Biz <--> PGCore
-    Biz <-->|"Internal HTTP /internal/v1 + WS<br/>(Service Auth)"| Orch
+    Biz <-->|"Internal HTTP /internal/v1<br/>(Service Auth)"| Orch
     Orch <--> Speech & VR
     VR <--> PGAI
     Biz --> MQTT
@@ -55,7 +71,7 @@ flowchart LR
 
 | Lĩnh vực | Công nghệ đề xuất | Ghi chú |
 | :--- | :--- | :--- |
-| **Embedded** | ESP32-S3-WROOM-1-N16R8-CAM, ESP-IDF `v5.4.4`, C/C++, FreeRTOS, LVGL | Đã flash & xác minh trên `COM11` (`wifi=1 ws=1`, mic/speaker/ST7789/OV3660+ESP-WHO); hỗ trợ thêm cầu nối ESP32-WROOM-32 IoT |
+| **Embedded** | ESP32-S3-WROOM-1-N16R8-CAM, ESP-IDF `v5.4.4`, C/C++, FreeRTOS, LVGL | Xác minh từng board theo [checklist](docs/05-engineering/hardware-verification-checklist.md). Chân camera, LCD và công suất chưa đo là TBD |
 | **Business Backend** | Java 21 LTS, Spring Boot `4.1.x`, Maven Wrapper | Quản lý version qua Spring Boot BOM; **độc quyền nghiệp vụ & API** (tách biệt hoàn toàn với Web FE) |
 | **AI Engine** | Python (`3.12+` venv), FastAPI, AI Provider Adapters | Hỗ trợ Mock / Cloud (`gemini-3.5-flash-lite`) / Local (`faster-whisper`, `piper`) |
 | **Web Frontend** | React + Vite + TypeScript + Tailwind CSS + shadcn/ui | SPA tĩnh phục vụ qua Nginx cho IoT Dashboard realtime & 3D; **không dùng Next.js** (tránh dư thừa tầng Node BFF) |
@@ -68,21 +84,14 @@ flowchart LR
 
 ---
 
-## Trạng thái Triển khai Hiện tại
+## Đọc tiến độ theo bằng chứng
 
-| Pha | Nội dung chính | Trạng thái |
-| :--- | :--- | :--- |
-| **Phase 0 – 1** | Kiến trúc, Hợp đồng OpenAPI 3.1, Hạ tầng Docker (`pgvector`, `Mosquitto`), Khám phá `ESP32-S3` (`COM11`) | Hoàn thành *(Phase 1 ~75%)* |
-| **Phase 2** | Business Backend Java Spring Boot (`core` schema, Auth/JWT, MQTT ACK, Audit) + Robot & IoT Simulators | Hoàn thành |
-| **Phase 3 & 3.1** | Python AI Engine (FastAPI), Hybrid Voice thật (`Gemini` + `Faster Whisper` + `Piper`), Tool Calling Guardrails & Eval tiếng Việt | Hoàn thành (Real Hybrid Verified) |
-| **Phase 4** | Firmware `ESP-IDF v5.4.4` (`firmware/robot/`): Audio, WebSocket, ST7789 LVGL, OV3660 + ESP-WHO | **Đang hoàn thiện** *(đã chạy thực tế trên `COM11`; chờ soak test)* |
-| **Phase 5** | Web Dashboard **NOVA Studio** (`apps/web`: React + Vite + TS, Robots/IoT/Chat CRUD & thanh cuộn, WSS realtime) | Hoàn thành (`33/33` Vitest, `0` tsc errors) |
-| **Phase 6** | Mobile App (`apps/mobile`: Flutter + Dart + Riverpod, `23/23` tests, APK debug trên AVD Android 35) | Đang hoàn thiện |
-| **Phase 7** | AIoT Smart Hub (Rooms, Scenes, Automations, Reminders, Pomodoro + cầu nối ESP32-WROOM-32 Đèn/Quạt thật) | Hoàn thành *(trừ Telemetry Charts & MQTT/TLS prod)* |
-| **Phase 8** | RAG (`pgvector`), Consented Memory, Vision/OCR, Tutor/Quiz/Flashcards & Voice Phase B | Nghiệm thu một phần *(Voice Phase B chưa triển khai)* |
-| **Phase 9** | 3D Digital Twin (Three.js/GLB), OTA Manifest & Docker Compose Production | Đang hoàn thiện *(chưa chốt `HOLD v1.0`)* |
-
----
+| Bạn cần biết gì? | Tài liệu |
+| --- | --- |
+| Mục tiêu từng giai đoạn | [Lộ trình Phase 0–9](docs/05-engineering/development-roadmap.md) |
+| Tính năng nào đã được thử, dùng mock hay thiết bị thật? | [Ma trận nghiệm thu](docs/audit/final-acceptance/02-product-capability-matrix.md) |
+| Có thể trình diễn gì? | [Kịch bản demo](docs/audit/final-acceptance/17-demo-scenarios.md) |
+| Tại sao chưa phát hành? | [Các tiêu chí v1.0](docs/audit/final-acceptance/18-final-release-decision.md) |
 
 ## Danh mục Tài liệu Kỹ thuật & Báo cáo
 
@@ -109,7 +118,7 @@ flowchart LR
 - [Monorepo Structure](docs/02-architecture/monorepo-structure.md)
 - [Security, Threat Model & Privacy Design](docs/02-architecture/security-and-privacy-design.md)
 
-### 3. Cơ sở dữ liệu & Hợp đồng Giao tiếp (`docs/03-contracts/` & `packages/`)
+### 3. Design-Only / Planned · Cơ sở dữ liệu & Hợp đồng Giao tiếp (`docs/03-contracts/` & `packages/`)
 - [Database Design (PostgreSQL + pgvector)](docs/03-contracts/database-design.md)
 - [REST API Specification (RFC 9457)](docs/03-contracts/rest-api-spec.md)
 - [WebSocket, MQTT & Audio Protocol Specification](docs/03-contracts/websocket-mqtt-protocol.md)
@@ -136,4 +145,7 @@ flowchart LR
 - [04. Digital Audio, STT, TTS, VAD, Wake Word & Opus](docs/06-guides-vi/04-digital-audio-va-voice-ai.md)
 - [05. ESP32-S3, FreeRTOS & Giao thức IoT](docs/06-guides-vi/05-embedded-esp32-va-iot-protocols.md)
 - [06. React, TypeScript, Flutter, PostgreSQL, Docker & 3D](docs/06-guides-vi/06-frontend-mobile-infra-va-3d.md)
-- [07. Academic Research & Benchmark Methodology](docs/07-research/academic-research-guide.md)
+- [07. Từ nút bật đèn đến phản hồi thiết bị](docs/06-guides-vi/07-lenh-bat-den.md)
+- [08. Từ câu nói đến hành động và câu trả lời có nguồn](docs/06-guides-vi/08-ai-va-du-lieu.md)
+- [09. Chạy thử và tìm lỗi trên Windows](docs/06-guides-vi/09-thuc-hanh-local.md)
+- [Academic Research & Benchmark Methodology](docs/07-research/academic-research-guide.md)

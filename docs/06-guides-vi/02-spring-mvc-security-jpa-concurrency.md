@@ -1,6 +1,6 @@
 # Giáo trình 02: Spring MVC, Spring Security (JWT/RBAC), JPA/Hibernate, Transactions & Java Concurrency
 
-> **Trạng thái áp dụng trong NOVA:** Tài liệu giáo trình lý thuyết phục vụ Phase 0–2. Các đoạn mã minh họa là ví dụ thiết kế, chưa được tạo thành file source code.
+> Ví dụ trong bài dùng để học (Design-Only / Planned). Để đối chiếu với mã Java và test, đọc [hành trình của một lệnh bật đèn](07-lenh-bat-den.md).
 
 ---
 

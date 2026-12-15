@@ -2,6 +2,8 @@
 
 > **Trạng thái áp dụng trong NOVA:** Tài liệu giáo trình cho `apps/ai-engine` (triển khai ở Phase 3 & Phase 8).
 
+**Thực hành** · [Theo một lượt hội thoại và truy vấn RAG](08-ai-va-du-lieu.md) · [Bản đồ dự án](../README.md)
+
 ---
 
 ## 1. Python, FastAPI & Lập trình Bất đồng bộ (Async Programming)

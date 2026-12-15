@@ -1,6 +1,6 @@
 # Database Design — PostgreSQL 16 + pgvector (Design-Only)
 
-> **Trạng thái tài liệu:** Phase 0 — Design-Only Baseline. Chưa có migration SQL hay bảng thực tế nào được chạy ở giai đoạn này.
+> **Phase 0 · Design-Only / Planned.** Đây là thiết kế ban đầu. Dùng [bản đồ mã nguồn và kiểm thử](../README.md) để kiểm tra từng phần trong bản checkout của bạn.
 
 ---
 

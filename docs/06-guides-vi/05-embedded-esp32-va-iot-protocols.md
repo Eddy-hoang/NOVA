@@ -2,6 +2,8 @@
 
 > **Trạng thái áp dụng trong NOVA:** Giáo trình nền tảng cho `firmware/robot` (Phase 1 & 4) và `apps/backend` (Phase 2).
 
+**Thực hành** · [Theo dõi lệnh MQTT và ACK](07-lenh-bat-den.md) · [Bản đồ dự án](../README.md)
+
 ---
 
 ## 1. Vi điều khiển ESP32-S3 & Hệ điều hành Thời gian thực FreeRTOS

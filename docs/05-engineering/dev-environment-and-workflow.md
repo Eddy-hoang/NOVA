@@ -1,6 +1,6 @@
 # Developer Environment Setup & Git Workflow (Windows)
 
-> **Lưu ý Phase 0:** Trong Phase 0, hệ thống không tự động cài đặt phần mềm hay chỉnh sửa biến `PATH` của Windows. Tài liệu này hướng dẫn các bước chuẩn bị môi trường cho **Phase 1**.
+> Tài liệu chuẩn bị môi trường Phase 1. Nếu mới tham gia, hãy [chạy một bài kiểm thử và chọn dịch vụ cần cài](../06-guides-vi/09-thuc-hanh-local.md) trước.
 
 ---
 

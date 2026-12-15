@@ -2,6 +2,8 @@
 
 > **Trạng thái áp dụng trong NOVA:** Giáo trình nền tảng cho Web (`apps/web`), Mobile (`apps/mobile`), Data/Infra (`infrastructure/`) và Digital Twin 3D (Phase 9).
 
+**Thực hành** · [Chạy test giao diện và kết nối dịch vụ local](09-thuc-hanh-local.md) · [Bản đồ dự án](../README.md)
+
 ---
 
 ## 1. Web Frontend: React + Vite + TypeScript + Tailwind CSS

@@ -1,6 +1,6 @@
 # Monorepo Structure — Cấu trúc Repository `d:\AIOT`
 
-> **Trạng thái hiện tại:** Phase 0 — Đã tạo sẵn cấu trúc thư mục khung (`.gitkeep`) và hệ thống tài liệu/hợp đồng. Mã nguồn ứng dụng sẽ được sinh dần từ Phase 2 trở đi.
+> **Phase 0 · Design-Only / Planned.** Đây là thiết kế ban đầu. Dùng [bản đồ mã nguồn và kiểm thử](../README.md) để kiểm tra từng phần trong bản checkout của bạn.
 
 ---
 

@@ -1,6 +1,6 @@
 # Giáo trình 01: Java, JVM, OOP, Spring Framework, Spring Boot, IoC & Dependency Injection
 
-> **Trạng thái áp dụng trong NOVA:** Tài liệu giáo trình phục vụ Phase 0–2. Các đoạn mã minh họa dưới đây là **ví dụ thiết kế tham khảo**, mã nguồn `apps/backend` sẽ được khởi tạo ở Phase 2.
+> Ví dụ trong bài dùng để học (Design-Only / Planned). Để đối chiếu với mã Java và test, đọc [hành trình của một lệnh bật đèn](07-lenh-bat-den.md).
 
 ---
 

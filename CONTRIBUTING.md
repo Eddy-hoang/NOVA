@@ -1,6 +1,6 @@
 # Đóng góp vào dự án NOVA AIoT (Contributing Guide)
 
-> **Trạng thái hiện tại:** Phase 0 — Architecture, Documentation & Contracts. Mã nguồn ứng dụng chưa được triển khai.
+> Đọc [bản đồ dự án](docs/README.md) và [chọn kiểm thử theo phần thay đổi](docs/06-guides-vi/09-thuc-hanh-local.md) trước khi mở pull request. Hợp đồng Phase 0 là **Design-Only / Planned**. Ghi rõ phần đã kiểm chứng trong mô tả thay đổi.
 
 ## 1. Nguyên tắc chung
 1. Mọi thay đổi kiến trúc hoặc công nghệ lõi phải có **ADR (Architecture Decision Record)** đi kèm trong [docs/04-adr/](docs/04-adr/).

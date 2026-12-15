@@ -1,6 +1,6 @@
 # REST API Specification — NOVA AIoT (Design-Only)
 
-> **Trạng thái tài liệu:** Phase 0 — Design-Only Baseline. Tất cả endpoint dưới đây là hợp đồng thiết kế, chưa có controller/router chạy thực tế.  
+> **Phase 0 · Design-Only / Planned.** Đây là thiết kế ban đầu. Dùng [bản đồ mã nguồn và kiểm thử](../README.md) để kiểm tra từng phần trong bản checkout của bạn.
 > **Chuẩn OpenAPI:** OpenAPI 3.1.0 ([public-api.v1.yaml](../../packages/api-contracts/public-api.v1.yaml) và [internal-ai-api.v1.yaml](../../packages/api-contracts/internal-ai-api.v1.yaml))  
 > **Chuẩn lỗi HTTP:** **RFC 9457 Problem Details for HTTP APIs** (`Content-Type: application/problem+json`)
 

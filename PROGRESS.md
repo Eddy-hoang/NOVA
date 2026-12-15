@@ -1,5 +1,10 @@
 # NOVA AIoT — Project Progress Pointer
 
+> **Checkpoint 2026-12-15:**
+> - **Smart Home Hub (`/app/smart-home`) & Learning Sync:** Hoàn thiện Smart Home Hub (`SmartHubPage`, `RoomsPanel` gán phòng/All ON-OFF, `ScenesPanel` chỉnh sửa scene & tham số `SET_BRIGHTNESS`/`SET_SPEED`, `AutomationsPanel` chỉnh sửa rule & bộ lọc). Bổ sung `RobotLearningBridge` + endpoint `/api/v1/reminders/{id}/notify` và `/api/v1/pomodoro/sessions/{id}/sync-robot` để đẩy thông báo Reminder & đếm ngược Pomodoro trực tiếp lên màn hình LCD ESP32-S3 (`SHOW_POMODORO`, `NOTIFY`).
+> - **Computer Vision & AI Engine:** Hoàn thiện Saved Vision Gallery + Face Recognition (`Nghĩa`), đồng thời bổ sung đồng hồ thời gian thực (`Asia/Ho_Chi_Minh`, UTC+7) vào `context_builder.py` giúp bot trả lời đúng ngày/giờ thật.
+> - **Kiểm chứng 2026-12-15:** Web `tsc --noEmit` (`0` lỗi), `vitest` **`8/8` files (`35/35` passed)**; Python AI Engine **`30 passed, 3 skipped`**; Java Backend `mvnw.cmd test-compile` **`BUILD SUCCESS`** (`123` file chính + `9` file test); ESP-IDF firmware build `nova_robot.bin` **`2,862,064 bytes`** (`32%` trống phân vùng app). `HOLD v1.0` chờ nạp test trực quan firmware mới lên `COM11`, soak test 2h/8–24h và nghiệm thu release.
+
 > **Checkpoint 2026-12-14:**
 > - **ESP32-S3 Robot (`COM11`):** Kết nối ổn định `wifi=1 provisioned=1 ws=1` tới `192.168.137.1:8080/ws/robot`, tích hợp `espressif/esp-who` (`OV3660`, `face_scan`, `see describe`, `/api/v1/robots/vision-analyze`), hiển thị `ONLINE` trên NOVA Studio Web.
 > - **ESP32-WROOM-32 IoT (`192.168.137.166`, `D4:D4:DA:1A:A4:40`):** Kết nối thật **Đèn học (`GPIO 27`)** và **Quạt bàn (`GPIO 26`)** qua cầu nối [esp_http_bridge.py](scripts/esp_http_bridge.py) ↔ Mosquitto `127.0.0.1:1883`, xác nhận `ONLINE` và `ACKNOWLEDGED`.

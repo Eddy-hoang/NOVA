@@ -469,6 +469,16 @@ def test_learning_tutor_quiz_flashcards_and_malformed_validation(
                 "mimeType": "image/png",
             },
         ),
+        (
+            "POST",
+            "/internal/v1/vision/face-analyze",
+            {
+                "tenantId": "t1",
+                "imageBase64": base64.b64encode(_valid_png_bytes()).decode("ascii"),
+                "mimeType": "image/png",
+                "enrolledFaces": [],
+            },
+        ),
         ("POST", "/internal/v1/learning/tutor", {"tenantId": "t1", "topic": "Math", "question": "1+1?"}),
         ("POST", "/internal/v1/learning/quiz/generate", {"tenantId": "t1", "topic": "Math", "questionCount": 2}),
         ("POST", "/internal/v1/learning/flashcards/generate", {"tenantId": "t1", "topic": "Math", "cardCount": 2}),
@@ -481,3 +491,74 @@ def test_all_phase8_endpoints_require_internal_jwt(
     assert resp.status_code == 401
     assert resp.headers["content-type"].startswith("application/problem+json")
     assert resp.json()["errorCode"] == "INTERNAL_AUTH_MISSING"
+
+
+def test_vision_face_analyze_detection_and_recognition(
+    client: TestClient, auth_headers: dict[str, str]
+) -> None:
+    tenant_id = str(uuid4())
+    png_b64 = base64.b64encode(_valid_png_bytes(48, 48)).decode("ascii")
+
+    # 1. Unmatched face (no enrolled profiles)
+    r_unmatched = client.post(
+        "/internal/v1/vision/face-analyze",
+        headers=auth_headers,
+        json={
+            "tenantId": tenant_id,
+            "imageBase64": png_b64,
+            "mimeType": "image/png",
+            "enrolledFaces": [],
+        },
+    )
+    assert r_unmatched.status_code == 200
+    ubody = r_unmatched.json()
+    assert ubody["faceCount"] == 1
+    assert ubody["faces"][0]["matchedProfileId"] is None
+    assert ubody["faces"][0]["matchedName"] == "Unknown"
+
+    # 2. Matched face with enrolled reference
+    profile_id = str(uuid4())
+    r_matched = client.post(
+        "/internal/v1/vision/face-analyze",
+        headers=auth_headers,
+        json={
+            "tenantId": tenant_id,
+            "imageBase64": png_b64,
+            "mimeType": "image/png",
+            "enrolledFaces": [
+                {
+                    "profileId": profile_id,
+                    "name": "Minh",
+                    "imageBase64": png_b64,
+                    "mimeType": "image/png",
+                }
+            ],
+        },
+    )
+    assert r_matched.status_code == 200
+    mbody = r_matched.json()
+    assert mbody["faceCount"] == 1
+    assert mbody["faces"][0]["matchedProfileId"] == profile_id
+    assert mbody["faces"][0]["matchedName"] == "Minh"
+    assert mbody["faces"][0]["confidence"] > 0.5
+
+    # 3. Invalid magic bytes in enrolled reference rejected with RFC 9457 400
+    r_bad_ref = client.post(
+        "/internal/v1/vision/face-analyze",
+        headers=auth_headers,
+        json={
+            "tenantId": tenant_id,
+            "imageBase64": png_b64,
+            "mimeType": "image/png",
+            "enrolledFaces": [
+                {
+                    "profileId": profile_id,
+                    "name": "Bad",
+                    "imageBase64": png_b64,
+                    "mimeType": "image/jpeg",
+                }
+            ],
+        },
+    )
+    assert r_bad_ref.status_code == 400
+    assert r_bad_ref.json()["errorCode"] == "VISION_INVALID_MAGIC_BYTES"

@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,14 +37,25 @@ public class LearningCoreService {
     private final ReminderRepository reminderRepository;
     private final PomodoroSessionRepository pomodoroRepository;
     private final AuditService auditService;
+    private final ObjectProvider<RobotLearningBridge> robotLearningBridge;
 
     public LearningCoreService(
             ReminderRepository reminderRepository,
             PomodoroSessionRepository pomodoroRepository,
             AuditService auditService) {
+        this(reminderRepository, pomodoroRepository, auditService, null);
+    }
+
+    @Autowired
+    public LearningCoreService(
+            ReminderRepository reminderRepository,
+            PomodoroSessionRepository pomodoroRepository,
+            AuditService auditService,
+            ObjectProvider<RobotLearningBridge> robotLearningBridge) {
         this.reminderRepository = reminderRepository;
         this.pomodoroRepository = pomodoroRepository;
         this.auditService = auditService;
+        this.robotLearningBridge = robotLearningBridge;
     }
 
     // ==================== REMINDERS ====================
@@ -184,6 +197,17 @@ public class LearningCoreService {
                 Map.of("title", reminder.getTitle()));
     }
 
+    @Transactional(readOnly = true)
+    public int notifyReminderToRobot(UUID tenantId, UUID userId, UUID reminderId) {
+        Reminder reminder = requireOwnedReminder(tenantId, userId, reminderId, "REMINDER_NOTIFY");
+        RobotLearningBridge bridge =
+                robotLearningBridge != null ? robotLearningBridge.getIfAvailable() : null;
+        if (bridge == null) {
+            return 0;
+        }
+        return bridge.pushReminderNotification(tenantId, "REMINDER", reminder.getTitle(), 8000);
+    }
+
     // ==================== POMODORO ====================
 
     @Transactional(readOnly = true)
@@ -258,6 +282,7 @@ public class LearningCoreService {
                         "topic", topic,
                         "focusMinutes", focusMinutes,
                         "breakMinutes", breakMinutes));
+        pushPomodoroState(saved);
         return toPomodoroDto(saved);
     }
 
@@ -286,6 +311,7 @@ public class LearningCoreService {
                 saved.getId(),
                 "SUCCESS",
                 Map.of("completedFocusSeconds", saved.getCompletedFocusSeconds()));
+        pushPomodoroState(saved);
         return toPomodoroDto(saved);
     }
 
@@ -312,6 +338,7 @@ public class LearningCoreService {
                 saved.getId(),
                 "SUCCESS",
                 Map.of("topic", saved.getTopic()));
+        pushPomodoroState(saved);
         return toPomodoroDto(saved);
     }
 
@@ -383,7 +410,39 @@ public class LearningCoreService {
                 saved.getId(),
                 saved.getStatus(),
                 Map.of("completedFocusSeconds", saved.getCompletedFocusSeconds()));
+        pushPomodoroState(saved);
         return toPomodoroDto(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public int syncPomodoroToRobot(UUID tenantId, UUID userId, UUID sessionId) {
+        PomodoroSession session =
+                requireOwnedPomodoro(tenantId, userId, sessionId, "POMODORO_SYNC");
+        return pushPomodoroState(session);
+    }
+
+    private int pushPomodoroState(PomodoroSession session) {
+        RobotLearningBridge bridge =
+                robotLearningBridge != null ? robotLearningBridge.getIfAvailable() : null;
+        if (bridge == null) {
+            return 0;
+        }
+        int totalSec = Math.max(1, session.getFocusMinutes() * 60);
+        int remainingSec = 0;
+        if ("RUNNING".equals(session.getStatus())) {
+            int elapsed =
+                    session.getCompletedFocusSeconds()
+                            + computeElapsedSeconds(session.getStartedAt(), Instant.now());
+            remainingSec = Math.max(0, totalSec - elapsed);
+        } else if ("PAUSED".equals(session.getStatus())) {
+            remainingSec = Math.max(0, totalSec - session.getCompletedFocusSeconds());
+        }
+        return bridge.pushPomodoroToRobots(
+                session.getTenantId(),
+                session.getStatus(),
+                remainingSec,
+                totalSec,
+                session.getTopic());
     }
 
     private Reminder requireOwnedReminder(

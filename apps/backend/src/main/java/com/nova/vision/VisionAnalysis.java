@@ -38,6 +38,15 @@ public class VisionAnalysis {
     @Column(name = "provider", length = 64)
     private String provider;
 
+    @Column(name = "source", nullable = false, length = 32)
+    private String source = "WEB_UPLOAD";
+
+    @Column(name = "robot_id")
+    private UUID robotId;
+
+    @Column(name = "image_path", length = 512)
+    private String imagePath;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -54,6 +63,36 @@ public class VisionAnalysis {
             String summary,
             String provider,
             Instant createdAt) {
+        this(
+                id,
+                tenantId,
+                userId,
+                mode,
+                prompt,
+                mimeType,
+                extractedText,
+                summary,
+                provider,
+                "WEB_UPLOAD",
+                null,
+                null,
+                createdAt);
+    }
+
+    public VisionAnalysis(
+            UUID id,
+            UUID tenantId,
+            UUID userId,
+            String mode,
+            String prompt,
+            String mimeType,
+            String extractedText,
+            String summary,
+            String provider,
+            String source,
+            UUID robotId,
+            String imagePath,
+            Instant createdAt) {
         this.id = id;
         this.tenantId = tenantId;
         this.userId = userId;
@@ -63,6 +102,9 @@ public class VisionAnalysis {
         this.extractedText = extractedText;
         this.summary = summary;
         this.provider = provider;
+        this.source = source != null && !source.isBlank() ? source : "WEB_UPLOAD";
+        this.robotId = robotId;
+        this.imagePath = imagePath;
         this.createdAt = createdAt;
     }
 
@@ -100,6 +142,18 @@ public class VisionAnalysis {
 
     public String getProvider() {
         return provider;
+    }
+
+    public String getSource() {
+        return source;
+    }
+
+    public UUID getRobotId() {
+        return robotId;
+    }
+
+    public String getImagePath() {
+        return imagePath;
     }
 
     public Instant getCreatedAt() {

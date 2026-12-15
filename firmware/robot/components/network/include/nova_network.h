@@ -37,6 +37,19 @@ esp_err_t nova_protocol_vision_turn(const nova_runtime_config_t *cfg,
                                     uint8_t **out_wav_reply,
                                     size_t *out_wav_reply_len);
 
+/** Upload JPEG snapshot + ESP-WHO detection box to /api/v1/robots/face-event for owner recognition. */
+esp_err_t nova_protocol_face_event(const nova_runtime_config_t *cfg,
+                                   const uint8_t *jpg_in,
+                                   size_t jpg_in_len,
+                                   int face_count,
+                                   float score,
+                                   int box_x,
+                                   int box_y,
+                                   int box_w,
+                                   int box_h,
+                                   char *out_recognized_name,
+                                   size_t out_name_len);
+
 /** Log internal heap, min free heap, PSRAM free bytes, and task stack high-water mark. */
 void nova_diag_log_resources(const char *phase_label);
 

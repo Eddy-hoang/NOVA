@@ -3,15 +3,19 @@ package com.nova.iot;
 import com.nova.audit.AuditService;
 import com.nova.common.ApiException;
 import com.nova.common.TenantRealtimeEvent;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 public class IotDeviceService {
 
     private static final int DEFAULT_COMMAND_TTL_SECONDS = 15;
+    static final Duration HEARTBEAT_STALE_TIMEOUT = Duration.ofSeconds(90);
 
     private final IotDeviceRepository deviceRepository;
     private final DeviceCommandRepository commandRepository;
@@ -451,6 +456,32 @@ public class IotDeviceService {
                         });
     }
 
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void resetStaleOnlineDevicesOnStartup() {
+        evictStaleOnlineDevices();
+    }
+
+    @Scheduled(fixedDelayString = "${nova.iot.stale-check-interval-ms:30000}")
+    @Transactional
+    public void evictStaleOnlineDevices() {
+        Instant cutoff = Instant.now().minus(HEARTBEAT_STALE_TIMEOUT);
+        for (IotDevice device : deviceRepository.findAllByConnectivityStatus("ONLINE")) {
+            Instant seen = device.getLastSeenAt();
+            if (seen == null || seen.isBefore(cutoff)) {
+                device.setConnectivityStatus("OFFLINE");
+                deviceRepository.save(device);
+                eventPublisher.publishEvent(
+                        new TenantRealtimeEvent(
+                                device.getTenantId(),
+                                "DEVICE_STATE_UPDATED",
+                                Map.of(
+                                        "deviceId", device.getId().toString(),
+                                        "connectivityStatus", "OFFLINE")));
+            }
+        }
+    }
+
     private IotDevice requireOwnedDevice(
             UUID tenantId, UUID actorUserId, UUID deviceId, String action) {
         Optional<IotDevice> owned = deviceRepository.findByIdAndTenantId(deviceId, tenantId);
@@ -488,13 +519,20 @@ public class IotDeviceService {
             stateMap = objectMapper.readValue(device.getCurrentState(), Map.class);
         } catch (Exception ignored) {
         }
+        String effectiveStatus = device.getConnectivityStatus();
+        if ("ONLINE".equals(effectiveStatus)) {
+            Instant seen = device.getLastSeenAt();
+            if (seen == null || seen.isBefore(Instant.now().minus(HEARTBEAT_STALE_TIMEOUT))) {
+                effectiveStatus = "OFFLINE";
+            }
+        }
         return new IotDeviceDto(
                 device.getId(),
                 device.getDeviceCode(),
                 device.getName(),
                 device.getDeviceType(),
                 device.getRoomName(),
-                device.getConnectivityStatus(),
+                effectiveStatus,
                 stateMap,
                 device.getLastSeenAt());
     }

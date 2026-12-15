@@ -107,6 +107,10 @@ export const remindersApi = {
     }),
   remove: (reminderId: string) =>
     apiRequest<void>(`/reminders/${reminderId}`, { method: "DELETE" }),
+  notifyRobot: (reminderId: string) =>
+    apiRequest<{ notifiedRobots: number }>(`/reminders/${reminderId}/notify`, {
+      method: "POST",
+    }),
 };
 
 export const pomodoroApi = {
@@ -131,6 +135,10 @@ export const pomodoroApi = {
       body: payload,
     }),
   stats: () => apiRequest<PomodoroStatsResponse>("/pomodoro/stats"),
+  syncRobot: (sessionId: string) =>
+    apiRequest<{ syncedRobots: number }>(`/pomodoro/sessions/${sessionId}/sync-robot`, {
+      method: "POST",
+    }),
 };
 
 /**

@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cJSON.h"
 #include "driver/uart.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -149,6 +150,84 @@ static bool on_ws_command(const char *command_id, const char *action, int value,
     return false;
 }
 
+static void notify_chime_task(void *arg) {
+    (void)arg;
+    if (nova_sm_get() == NOVA_STATE_IDLE) {
+        (void)nova_speaker_play_tone(880, 110);
+        vTaskDelay(pdMS_TO_TICKS(40));
+        (void)nova_speaker_play_tone(1175, 160);
+    }
+    vTaskDelete(NULL);
+}
+
+static void trigger_notify_chime(void) {
+    (void)xTaskCreate(notify_chime_task, "nova_chime", 2560, NULL, 3, NULL);
+}
+
+static bool on_ws_rich_command(const char *command_id,
+                                const char *action,
+                                const char *params_json,
+                                void *user_ctx) {
+    (void)user_ctx;
+    if (!action || !params_json) {
+        return false;
+    }
+
+    cJSON *params = cJSON_Parse(params_json);
+    if (!cJSON_IsObject(params)) {
+        if (params) cJSON_Delete(params);
+        return false;
+    }
+
+    if (strcmp(action, "SHOW_POMODORO") == 0) {
+        const cJSON *status_item = cJSON_GetObjectItemCaseSensitive(params, "status");
+        const cJSON *rem_item = cJSON_GetObjectItemCaseSensitive(params, "remainingSeconds");
+        const cJSON *tot_item = cJSON_GetObjectItemCaseSensitive(params, "totalSeconds");
+        const cJSON *topic_item = cJSON_GetObjectItemCaseSensitive(params, "topic");
+        const char *status = cJSON_IsString(status_item) ? status_item->valuestring : "RUNNING";
+        uint32_t rem = cJSON_IsNumber(rem_item) && rem_item->valuedouble >= 0 ? (uint32_t)rem_item->valuedouble : 0U;
+        uint32_t tot = cJSON_IsNumber(tot_item) && tot_item->valuedouble > 0 ? (uint32_t)tot_item->valuedouble : 1500U;
+        const char *topic = cJSON_IsString(topic_item) ? topic_item->valuestring : "FOCUS";
+
+        if (strcmp(status, "RUNNING") == 0) {
+            nova_emotion_set_pomodoro(true, false, rem, tot, topic);
+        } else if (strcmp(status, "PAUSED") == 0) {
+            nova_emotion_set_pomodoro(true, true, rem, tot, topic);
+        } else if (strcmp(status, "COMPLETED") == 0) {
+            nova_emotion_set_pomodoro(false, false, 0, tot, topic);
+            nova_emotion_set_notification("POMODORO", "FOCUS DONE!", 6000);
+            nova_emotion_set(NOVA_EMOTION_HAPPY);
+            trigger_notify_chime();
+        } else {
+            nova_emotion_set_pomodoro(false, false, 0, tot, topic);
+        }
+        ESP_LOGI(TAG, "WS %s SHOW_POMODORO status=%s rem=%u/%u",
+                 command_id ? command_id : "-", status, (unsigned)rem, (unsigned)tot);
+        cJSON_Delete(params);
+        return true;
+    }
+
+    if (strcmp(action, "NOTIFY") == 0) {
+        const cJSON *kind_item = cJSON_GetObjectItemCaseSensitive(params, "kind");
+        const cJSON *title_item = cJSON_GetObjectItemCaseSensitive(params, "title");
+        const cJSON *dur_item = cJSON_GetObjectItemCaseSensitive(params, "durationMs");
+        const char *kind = cJSON_IsString(kind_item) ? kind_item->valuestring : "REMINDER";
+        const char *title = cJSON_IsString(title_item) ? title_item->valuestring : "Reminder!";
+        uint32_t dur = cJSON_IsNumber(dur_item) && dur_item->valuedouble > 0 ? (uint32_t)dur_item->valuedouble : 8000U;
+
+        nova_emotion_set_notification(kind, title, dur);
+        nova_emotion_set(NOVA_EMOTION_SURPRISED);
+        trigger_notify_chime();
+        ESP_LOGI(TAG, "WS %s NOTIFY kind=%s title=%s",
+                 command_id ? command_id : "-", kind, title);
+        cJSON_Delete(params);
+        return true;
+    }
+
+    cJSON_Delete(params);
+    return false;
+}
+
 static esp_err_t start_ws_client_if_provisioned(void) {
     nova_runtime_config_t cfg;
     cfg_snapshot(&cfg);
@@ -167,6 +246,7 @@ static esp_err_t start_ws_client_if_provisioned(void) {
         .task_stack_size = 0,
         .task_priority = 0,
         .command_cb = on_ws_command,
+        .rich_command_cb = on_ws_rich_command,
         .conn_cb = on_ws_conn_changed,
         .state_cb = on_ws_state_provider,
         .net_ready_cb = on_ws_net_ready,
@@ -548,6 +628,46 @@ static void cmd_cam_capture(void) {
     s_face_track_paused = false;
 }
 
+static void report_face_detection_to_backend(const nova_face_result_t *res) {
+    if (!res || !res->detected || !nova_wifi_is_connected()) {
+        return;
+    }
+    nova_runtime_config_t cfg;
+    cfg_snapshot(&cfg);
+    if (cfg.device_token[0] == '\0') {
+        return;
+    }
+
+    if (nova_camera_init_mode(NOVA_CAMERA_MODE_JPEG) != ESP_OK) {
+        ESP_LOGW(TAG, "FACE_EVENT skipped: could not switch camera to JPEG");
+        return;
+    }
+
+    uint8_t *jpg = NULL;
+    size_t jpg_len = 0;
+    esp_err_t cap_err = nova_camera_capture_jpeg(&jpg, &jpg_len);
+    (void)nova_camera_deinit();
+
+    if (cap_err == ESP_OK && jpg && jpg_len > 0) {
+        char owner_name[64] = {0};
+        int box_w = res->x2 > res->x1 ? (res->x2 - res->x1) : 0;
+        int box_h = res->y2 > res->y1 ? (res->y2 - res->y1) : 0;
+        esp_err_t perr = nova_protocol_face_event(
+            &cfg, jpg, jpg_len, 1, res->score, res->x1, res->y1, box_w, box_h,
+            owner_name, sizeof(owner_name));
+        if (perr == ESP_OK) {
+            if (owner_name[0] != '\0') {
+                ESP_LOGI(TAG, "FACE_RECOGNIZED owner=%s", owner_name);
+            } else {
+                ESP_LOGI(TAG, "FACE_UNMATCHED (Unknown)");
+            }
+        }
+    } else {
+        ESP_LOGW(TAG, "FACE_EVENT JPEG capture failed: %s", esp_err_to_name(cap_err));
+    }
+    nova_camera_free_buffer(jpg);
+}
+
 static void cmd_face_scan(void) {
     s_face_track_paused = true;
     if (s_vision_mutex && xSemaphoreTake(s_vision_mutex, pdMS_TO_TICKS(3000)) != pdTRUE) {
@@ -600,6 +720,7 @@ static void cmd_face_scan(void) {
             if (res.detected) {
                 nova_emotion_set_gaze(res.gaze_x, res.gaze_y);
                 nova_emotion_set(NOVA_EMOTION_HAPPY);
+                report_face_detection_to_backend(&res);
                 vTaskDelay(pdMS_TO_TICKS(1500));
                 nova_emotion_set(nova_emotion_from_robot_state(nova_sm_get()));
             }
@@ -691,6 +812,15 @@ static void nova_face_track_task(void *arg) {
                     greet_until_ms = now_ms + 2400;
                     ESP_LOGI(TAG, "Face detected -> greeting (score=%.2f gaze=%d,%d infer_ms=%lld)",
                              (double)res.score, smooth_x, smooth_y, (long long)res.infer_ms);
+                    (void)nova_camera_deinit();
+                    report_face_detection_to_backend(&res);
+                    if (s_face_track_enabled && nova_camera_init_mode(NOVA_CAMERA_MODE_RGB565) != ESP_OK) {
+                        ESP_LOGW(TAG, "Face tracking could not restore RGB565 camera; disabling");
+                        nova_camera_set_privacy_hold(false);
+                        s_face_track_enabled = false;
+                        if (s_vision_mutex) xSemaphoreGive(s_vision_mutex);
+                        session_open = false;
+                    }
                 }
             } else {
                 if (face_present && (now_ms - last_seen_ms) > 1500) {

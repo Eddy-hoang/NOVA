@@ -137,6 +137,15 @@ public class AiEngineClient {
                 AiEngineDtos.VisionAnalyzeResponse.class);
     }
 
+    public AiEngineDtos.FaceAnalyzeResponse analyzeFaces(
+            AiEngineDtos.FaceAnalyzeRequest request) {
+        return postInternal(
+                llmClient,
+                "/internal/v1/vision/face-analyze",
+                request,
+                AiEngineDtos.FaceAnalyzeResponse.class);
+    }
+
     // ==================== Phase 8: Learning (Tutor / Quiz / Flashcards) ====================
 
     public AiEngineDtos.TutorResponse askTutor(AiEngineDtos.TutorRequest request) {

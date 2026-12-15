@@ -1,12 +1,14 @@
 #include "nova_emotion.h"
 
 #include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "freertos/task.h"
 
 #ifdef CONFIG_NOVA_LVGL_ENABLE
 static const char *TAG = "nova_emotion";
@@ -21,6 +23,33 @@ static nova_emotion_state_t s_state = {
     .gaze_x = 0,
     .gaze_y = 0,
 };
+
+typedef struct {
+    bool active;
+    bool paused;
+    uint32_t remaining_seconds;
+    uint32_t total_seconds;
+    int64_t updated_ms;
+    char topic[32];
+} nova_pomodoro_overlay_t;
+
+typedef struct {
+    bool active;
+    int64_t until_ms;
+    char kind[20];
+    char title[48];
+} nova_notify_overlay_t;
+
+static nova_pomodoro_overlay_t s_pomodoro = {0};
+static nova_notify_overlay_t s_notify = {0};
+
+static int64_t emotion_now_ms(void) {
+#ifdef ESP_PLATFORM
+    return (int64_t)xTaskGetTickCount() * (int64_t)portTICK_PERIOD_MS;
+#else
+    return 0;
+#endif
+}
 
 #ifdef CONFIG_NOVA_LVGL_ENABLE
 static lv_obj_t *s_lvgl_canvas = NULL;
@@ -207,6 +236,62 @@ void nova_emotion_set_state(const nova_emotion_state_t *state) {
         xSemaphoreGive(s_mutex);
     } else {
         s_state = sanitized;
+    }
+}
+
+void nova_emotion_set_pomodoro(bool active,
+                               bool paused,
+                               uint32_t remaining_seconds,
+                               uint32_t total_seconds,
+                               const char *topic) {
+    lock_and_init_if_needed();
+    int64_t now = emotion_now_ms();
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_pomodoro.active = active;
+        s_pomodoro.paused = paused;
+        s_pomodoro.remaining_seconds = remaining_seconds;
+        s_pomodoro.total_seconds = total_seconds > 0 ? total_seconds : 1;
+        s_pomodoro.updated_ms = now;
+        if (topic && topic[0] != '\0') {
+            strncpy(s_pomodoro.topic, topic, sizeof(s_pomodoro.topic) - 1);
+            s_pomodoro.topic[sizeof(s_pomodoro.topic) - 1] = '\0';
+        } else {
+            strcpy(s_pomodoro.topic, "FOCUS");
+        }
+        xSemaphoreGive(s_mutex);
+    }
+}
+
+void nova_emotion_set_notification(const char *kind,
+                                   const char *title,
+                                   uint32_t duration_ms) {
+    lock_and_init_if_needed();
+    int64_t now = emotion_now_ms();
+    uint32_t dur = duration_ms < 1500U ? 1500U : (duration_ms > 30000U ? 30000U : duration_ms);
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_notify.active = true;
+        s_notify.until_ms = now + (int64_t)dur;
+        if (kind && kind[0] != '\0') {
+            strncpy(s_notify.kind, kind, sizeof(s_notify.kind) - 1);
+            s_notify.kind[sizeof(s_notify.kind) - 1] = '\0';
+        } else {
+            strcpy(s_notify.kind, "REMINDER");
+        }
+        if (title && title[0] != '\0') {
+            strncpy(s_notify.title, title, sizeof(s_notify.title) - 1);
+            s_notify.title[sizeof(s_notify.title) - 1] = '\0';
+        } else {
+            strcpy(s_notify.title, "Reminder!");
+        }
+        xSemaphoreGive(s_mutex);
+    }
+}
+
+void nova_emotion_clear_notification(void) {
+    lock_and_init_if_needed();
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        s_notify.active = false;
+        xSemaphoreGive(s_mutex);
     }
 }
 
@@ -446,6 +531,165 @@ static void draw_glyph_z(const nova_canvas_t *c, int x, int y, int scale, uint16
             }
         }
     }
+}
+
+static const uint8_t *glyph_5x7_rows(char ch) {
+    static const uint8_t digits[10][7] = {
+        {0b01110, 0b10001, 0b10011, 0b10101, 0b11001, 0b10001, 0b01110}, /* 0 */
+        {0b00100, 0b01100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110}, /* 1 */
+        {0b01110, 0b10001, 0b00001, 0b00110, 0b01000, 0b10000, 0b11111}, /* 2 */
+        {0b11110, 0b00001, 0b00001, 0b01110, 0b00001, 0b00001, 0b11110}, /* 3 */
+        {0b00010, 0b00110, 0b01010, 0b10010, 0b11111, 0b00010, 0b00010}, /* 4 */
+        {0b11111, 0b10000, 0b11110, 0b00001, 0b00001, 0b10001, 0b01110}, /* 5 */
+        {0b01110, 0b10000, 0b11110, 0b10001, 0b10001, 0b10001, 0b01110}, /* 6 */
+        {0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b01000, 0b01000}, /* 7 */
+        {0b01110, 0b10001, 0b10001, 0b01110, 0b10001, 0b10001, 0b01110}, /* 8 */
+        {0b01110, 0b10001, 0b10001, 0b01111, 0b00001, 0b00001, 0b01110}, /* 9 */
+    };
+    static const uint8_t letters[26][7] = {
+        {0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001}, /* A */
+        {0b11110, 0b10001, 0b10001, 0b11110, 0b10001, 0b10001, 0b11110}, /* B */
+        {0b01110, 0b10001, 0b10000, 0b10000, 0b10000, 0b10001, 0b01110}, /* C */
+        {0b11100, 0b10010, 0b10001, 0b10001, 0b10001, 0b10010, 0b11100}, /* D */
+        {0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111}, /* E */
+        {0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b10000}, /* F */
+        {0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01110}, /* G */
+        {0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001}, /* H */
+        {0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110}, /* I */
+        {0b00111, 0b00010, 0b00010, 0b00010, 0b10010, 0b10010, 0b01100}, /* J */
+        {0b10001, 0b10010, 0b10100, 0b11000, 0b10100, 0b10010, 0b10001}, /* K */
+        {0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111}, /* L */
+        {0b10001, 0b11011, 0b10101, 0b10101, 0b10001, 0b10001, 0b10001}, /* M */
+        {0b10001, 0b11001, 0b10101, 0b10011, 0b10001, 0b10001, 0b10001}, /* N */
+        {0b01110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110}, /* O */
+        {0b11110, 0b10001, 0b10001, 0b11110, 0b10000, 0b10000, 0b10000}, /* P */
+        {0b01110, 0b10001, 0b10001, 0b10001, 0b10101, 0b10010, 0b01101}, /* Q */
+        {0b11110, 0b10001, 0b10001, 0b11110, 0b10100, 0b10010, 0b10001}, /* R */
+        {0b01111, 0b10000, 0b10000, 0b01110, 0b00001, 0b00001, 0b11110}, /* S */
+        {0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100}, /* T */
+        {0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110}, /* U */
+        {0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100}, /* V */
+        {0b10001, 0b10001, 0b10001, 0b10101, 0b10101, 0b11011, 0b10001}, /* W */
+        {0b10001, 0b10001, 0b01010, 0b00100, 0b01010, 0b10001, 0b10001}, /* X */
+        {0b10001, 0b10001, 0b01010, 0b00100, 0b00100, 0b00100, 0b00100}, /* Y */
+        {0b11111, 0b00001, 0b00010, 0b00100, 0b01000, 0b10000, 0b11111}, /* Z */
+    };
+    static const uint8_t colon[7] = {0b00000, 0b00100, 0b00100, 0b00000, 0b00100, 0b00100, 0b00000};
+    static const uint8_t dash[7]  = {0b00000, 0b00000, 0b00000, 0b11111, 0b00000, 0b00000, 0b00000};
+    static const uint8_t bang[7]  = {0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00000, 0b00100};
+    static const uint8_t dot[7]   = {0b00000, 0b00000, 0b00000, 0b00000, 0b00000, 0b00100, 0b00100};
+    static const uint8_t space[7] = {0, 0, 0, 0, 0, 0, 0};
+
+    if (ch >= '0' && ch <= '9') return digits[ch - '0'];
+    char up = (char)toupper((unsigned char)ch);
+    if (up >= 'A' && up <= 'Z') return letters[up - 'A'];
+    if (ch == ':') return colon;
+    if (ch == '-') return dash;
+    if (ch == '!') return bang;
+    if (ch == '.') return dot;
+    return space;
+}
+
+static void draw_text_5x7(const nova_canvas_t *c, int x, int y, int scale, uint16_t color, const char *text) {
+    if (!text || scale <= 0) return;
+    int step = 6 * scale;
+    int cx = x;
+    for (const char *p = text; *p; p++) {
+        const uint8_t *rows = glyph_5x7_rows(*p);
+        if (clip_rect_bounds(c, cx, y, cx + 5 * scale - 1, y + 7 * scale - 1, NULL, NULL, NULL, NULL)) {
+            for (int r = 0; r < 7; r++) {
+                for (int col = 0; col < 5; col++) {
+                    if (rows[r] & (1U << (4 - col))) {
+                        fill_rect(c, cx + col * scale, y + r * scale, scale, scale, color);
+                    }
+                }
+            }
+        }
+        cx += step;
+    }
+}
+
+static void draw_pomodoro_overlay(const nova_canvas_t *c) {
+    nova_pomodoro_overlay_t pomo;
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+        pomo = s_pomodoro;
+        xSemaphoreGive(s_mutex);
+    } else {
+        pomo = s_pomodoro;
+    }
+    if (!pomo.active) return;
+
+    uint32_t rem = pomo.remaining_seconds;
+    if (!pomo.paused) {
+        int64_t elapsed_ms = emotion_now_ms() - pomo.updated_ms;
+        if (elapsed_ms > 0) {
+            uint32_t elapsed_sec = (uint32_t)(elapsed_ms / 1000LL);
+            rem = (elapsed_sec >= rem) ? 0U : (rem - elapsed_sec);
+        }
+    }
+
+    int box_x = 14;
+    int box_w = (int)c->width - 28;
+    int box_h = 46;
+    int box_y = (int)c->total_height - box_h - 8;
+    uint16_t col_border = pack_color(pomo.paused ? NOVA_COLOR_EYE_SURPRISED_HEX : NOVA_COLOR_EYE_IDLE_HEX, c->swap_bytes);
+    uint16_t col_bg = pack_color(NOVA_COLOR_SURFACE_HEX, c->swap_bytes);
+    uint16_t col_fg = pack_color(NOVA_COLOR_SPARKLE_HEX, c->swap_bytes);
+    uint16_t col_track = pack_color(NOVA_COLOR_BEZEL_HEX, c->swap_bytes);
+
+    fill_round_rect(c, box_x - 2, box_y - 2, box_w + 4, box_h + 4, 11, col_border);
+    fill_round_rect(c, box_x, box_y, box_w, box_h, 9, col_bg);
+
+    const char *label = pomo.paused ? "PAUSE" : "FOCUS";
+    draw_text_5x7(c, box_x + 10, box_y + 12, 2, col_border, label);
+
+    char clock_buf[8];
+    uint32_t mm = rem / 60U;
+    uint32_t ss = rem % 60U;
+    if (mm > 99U) mm = 99U;
+    snprintf(clock_buf, sizeof(clock_buf), "%02u:%02u", (unsigned)mm, (unsigned)ss);
+    draw_text_5x7(c, box_x + box_w - 98, box_y + 8, 3, col_fg, clock_buf);
+
+    int bar_x = box_x + 10;
+    int bar_w = box_w - 20;
+    int bar_y = box_y + box_h - 9;
+    fill_round_rect(c, bar_x, bar_y, bar_w, 4, 2, col_track);
+    int fill_w = (pomo.total_seconds > 0) ? (int)((uint64_t)bar_w * rem / pomo.total_seconds) : 0;
+    if (fill_w > 0) {
+        fill_round_rect(c, bar_x, bar_y, clamp_i(fill_w, 4, bar_w), 4, 2, col_border);
+    }
+}
+
+static void draw_notify_overlay(const nova_canvas_t *c) {
+    nova_notify_overlay_t note;
+    if (s_mutex && xSemaphoreTake(s_mutex, pdMS_TO_TICKS(10)) == pdTRUE) {
+        note = s_notify;
+        if (note.active && emotion_now_ms() >= note.until_ms) {
+            s_notify.active = false;
+            note.active = false;
+        }
+        xSemaphoreGive(s_mutex);
+    } else {
+        note = s_notify;
+    }
+    if (!note.active) return;
+
+    int box_x = 10;
+    int box_w = (int)c->width - 20;
+    int box_y = 8;
+    int box_h = 34;
+    uint16_t col_border = pack_color(NOVA_COLOR_EYE_SURPRISED_HEX, c->swap_bytes);
+    uint16_t col_bg = pack_color(NOVA_COLOR_SURFACE_HEX, c->swap_bytes);
+    uint16_t col_fg = pack_color(NOVA_COLOR_SPARKLE_HEX, c->swap_bytes);
+
+    fill_round_rect(c, box_x - 2, box_y - 2, box_w + 4, box_h + 4, 10, col_border);
+    fill_round_rect(c, box_x, box_y, box_w, box_h, 8, col_bg);
+    fill_circle(c, box_x + 15, box_y + box_h / 2, 6, col_border);
+
+    char short_title[17];
+    strncpy(short_title, note.title, 16);
+    short_title[16] = '\0';
+    draw_text_5x7(c, box_x + 28, box_y + 10, 2, col_fg, short_title);
 }
 
 static void draw_privacy_badges(const nova_canvas_t *c, const nova_emotion_state_t *st) {
@@ -774,6 +1018,9 @@ esp_err_t nova_emotion_render_rgb565_band(uint16_t *band_rgb565,
         default:
             break;
     }
+
+    draw_pomodoro_overlay(&canvas);
+    draw_notify_overlay(&canvas);
 
     return ESP_OK;
 }

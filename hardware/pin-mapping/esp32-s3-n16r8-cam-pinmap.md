@@ -23,20 +23,20 @@
 
 | Ngoại vi | Tín hiệu | GPIO | Phân tích Xung đột & Biện pháp Bảo vệ Firmware | Trạng thái |
 | :--- | :--- | :---: | :--- | :--- |
-| **INMP441 (I2S Mic)** | `WS` | `GPIO1` | Tự do, không trùng PSRAM/Flash/UART0 | Reported & Matched — Chờ test thu âm thật |
-| | `SCK` | `GPIO2` | Tự do | Reported & Matched — Chờ test thu âm thật |
-| | `SD` | `GPIO42` | MTMS JTAG (an toàn vì không dùng JTAG ngoài) | Reported & Matched — Chờ test thu âm thật |
-| **MAX98357A (I2S Amp)** | `DIN` | `GPIO39` | MTCK JTAG (an toàn vì không dùng JTAG ngoài) | Reported & Matched — Chờ test phát âm thật |
-| | `BCLK` | `GPIO40` | MTDO JTAG (an toàn vì không dùng JTAG ngoài) | Reported & Matched — Chờ test phát âm thật |
-| | `LRC` | `GPIO41` | MTDI JTAG (an toàn vì không dùng JTAG ngoài) | Reported & Matched — Chờ test phát âm thật |
-| **SPI LCD** | `SCL` (SCLK) | `GPIO19` | Trùng `USB_D-` (Native USB-OTG). **An toàn** vì nạp/log qua CH343 UART0 và `sdkconfig.defaults` tắt USB-CDC/JTAG (`CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`). | Conflict Mitigated — Chờ test LCD thật |
-| | `SDA` (MOSI) | `GPIO20` | Trùng `USB_D+` (Native USB-OTG). An toàn khi tắt USB-CDC/JTAG. | Conflict Mitigated — Chờ test LCD thật |
-| | `RST` | `GPIO21` | GPIO thông thường | Reported & Matched — Chờ test LCD thật |
-| | `DC` | `GPIO47` | GPIO thông thường | Reported & Matched — Chờ test LCD thật |
-| | `CS` | `GPIO45` | **Strapping pin `VDD_SPI` ĐÃ XÁC MINH AN TOÀN** nhờ eFuse `VDD_SPI_FORCE=1, TIEH=3.3V`. | **eFuse Verified Safe** — Chờ test LCD thật |
-| | `BLK` | `GPIO38` | Điều khiển đèn nền LEDC PWM | Reported & Matched — Chờ test LCD thật |
-| **PTT Button** | `BTN` | `GPIO0` | Nút BOOT mặc định (an toàn sau boot), đổi được qua Kconfig `NOVA_PTT_BUTTON_GPIO`. | Candidate — Chờ test nút bấm thật |
-| **OV3660 Camera** | `XCLK/PCLK/VSYNC/HREF/SIOC/SIOD/D0..D7` | `15,13,6,7,5,4` + `11,9,8,10,12,18,17,16` | Khớp mẫu `bread-compact-wifi-s3cam`, không trùng Mic/Amp/LCD/PSRAM/Flash. Đang **tắt mặc định** (`NOVA_CAMERA_VERIFIED=n`). | **Candidate / Unverified Physically** |
+| **INMP441 (I2S Mic)** | `WS` | `GPIO1` | Tự do, không trùng PSRAM/Flash/UART0 | **PHYSICAL_VERIFIED** (thu âm & voice PTT trên `COM11`) |
+| | `SCK` | `GPIO2` | Tự do | **PHYSICAL_VERIFIED** |
+| | `SD` | `GPIO42` | MTMS JTAG (an toàn vì không dùng JTAG ngoài) | **PHYSICAL_VERIFIED** (`L/R=GND`, kênh trái) |
+| **MAX98357A (I2S Amp)** | `DIN` | `GPIO39` | MTCK JTAG (an toàn vì không dùng JTAG ngoài) | **PHYSICAL_VERIFIED** (phát `tone`, TTS & chuông báo) |
+| | `BCLK` | `GPIO40` | MTDO JTAG (an toàn vì không dùng JTAG ngoài) | **PHYSICAL_VERIFIED** |
+| | `LRC` | `GPIO41` | MTDI JTAG (an toàn vì không dùng JTAG ngoài) | **PHYSICAL_VERIFIED** |
+| **SPI LCD** | `SCL` (SCLK) | `GPIO19` | Trùng `USB_D-` (Native USB-OTG). **An toàn** vì nạp/log qua CH343 UART0 và tắt USB-CDC/JTAG (`CONFIG_ESP_CONSOLE_SECONDARY_NONE=y`). | **PHYSICAL_VERIFIED** (`ST7789 240×240`) |
+| | `SDA` (MOSI) | `GPIO20` | Trùng `USB_D+` (Native USB-OTG). An toàn khi tắt USB-CDC/JTAG. | **PHYSICAL_VERIFIED** |
+| | `RST` | `GPIO21` | GPIO thông thường | **PHYSICAL_VERIFIED** |
+| | `DC` | `GPIO47` | GPIO thông thường | **PHYSICAL_VERIFIED** |
+| | `CS` | `GPIO45` | **Strapping pin `VDD_SPI` ĐÃ XÁC MINH AN TOÀN** nhờ eFuse `VDD_SPI_FORCE=1, TIEH=3.3V`. | **PHYSICAL_VERIFIED** |
+| | `BLK` | `GPIO38` | Điều khiển đèn nền LEDC PWM | **PHYSICAL_VERIFIED** |
+| **PTT Button** | `BTN` | `GPIO0` | Nút BOOT mặc định (`CONFIG_NOVA_PTT_GPIO_VERIFIED=y`). | **PHYSICAL_VERIFIED** (bấm giữ nói chuyện trên `COM11`) |
+| **OV3660 Camera** | `XCLK/PCLK/VSYNC/HREF/SIOC/SIOD/D0..D7` | `15,13,6,7,5,4` + `11,9,8,10,12,18,17,16` | Khớp mẫu `bread-compact-wifi-s3cam`, `CONFIG_NOVA_CAMERA_VERIFIED=y` + `esp-who`. | **PHYSICAL_VERIFIED** (chụp ảnh `see describe` & `face_scan`) |
 
 ---
 

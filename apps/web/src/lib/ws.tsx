@@ -103,6 +103,10 @@ export function useRealtimeEvents(
             }
           } else if (parsed.eventType.startsWith("DEVICE_")) {
             void queryClient.invalidateQueries({ queryKey: ["devices"] });
+          } else if (parsed.eventType.startsWith("VISION_")) {
+            void queryClient.invalidateQueries({ queryKey: ["vision-history"] });
+          } else if (parsed.eventType.startsWith("FACE_")) {
+            void queryClient.invalidateQueries({ queryKey: ["face-events"] });
           }
         } catch {
           // ignore malformed non-JSON frames

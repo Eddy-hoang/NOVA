@@ -214,6 +214,8 @@ class EspHttpBridge:
             print(f"[BRIDGE] ESP32 ONLINE ({status_url}) -> lamp={lamp_power}, fan={fan_power}", flush=True)
         except Exception as exc:
             print(f"[BRIDGE] Waiting for ESP32 at {status_url} ({exc})", flush=True)
+            for dev_id in (self.lamp_id, self.fan_id):
+                self._client.publish(self.topic(dev_id, "lwt"), "OFFLINE", qos=1, retain=False)
 
     def run(self) -> None:
         self._client.connect(self.broker_host, self.broker_port, keepalive=30)

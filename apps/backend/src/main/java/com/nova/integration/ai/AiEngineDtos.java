@@ -143,6 +143,35 @@ public final class AiEngineDtos {
             boolean simulated,
             Integer latencyMs) {}
 
+    public record EnrolledFaceRef(
+            String profileId, String name, String imageBase64, String mimeType) {}
+
+    public record FaceAnalyzeRequest(
+            UUID tenantId,
+            String imageBase64,
+            String mimeType,
+            List<EnrolledFaceRef> enrolledFaces) {}
+
+    public record DetectedFaceBox(
+            double x,
+            double y,
+            double w,
+            double h,
+            double score,
+            String matchedProfileId,
+            String matchedName,
+            Double confidence,
+            String expression) {}
+
+    public record FaceAnalyzeResponse(
+            int faceCount,
+            List<DetectedFaceBox> faces,
+            String summary,
+            String provider,
+            String model,
+            boolean simulated,
+            Integer latencyMs) {}
+
     // ==================== Phase 8: Learning ====================
 
     public record TutorRequest(

@@ -427,6 +427,124 @@ esp_err_t nova_protocol_vision_turn(const nova_runtime_config_t *cfg,
     return ESP_OK;
 }
 
+esp_err_t nova_protocol_face_event(const nova_runtime_config_t *cfg,
+                                   const uint8_t *jpg_in,
+                                   size_t jpg_in_len,
+                                   int face_count,
+                                   float score,
+                                   int box_x,
+                                   int box_y,
+                                   int box_w,
+                                   int box_h,
+                                   char *out_recognized_name,
+                                   size_t out_name_len) {
+    if (out_recognized_name && out_name_len > 0) {
+        out_recognized_name[0] = '\0';
+    }
+    if (!cfg || cfg->device_token[0] == '\0' || !jpg_in || jpg_in_len == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    size_t b64_cap = ((jpg_in_len + 2) / 3) * 4 + 16;
+    unsigned char *b64 = heap_caps_malloc(b64_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!b64) return ESP_ERR_NO_MEM;
+    size_t b64_len = 0;
+    if (mbedtls_base64_encode(b64, b64_cap, &b64_len, jpg_in, jpg_in_len) != 0) {
+        free(b64);
+        return ESP_FAIL;
+    }
+    b64[b64_len] = '\0';
+
+    cJSON *body = cJSON_CreateObject();
+    if (!body) {
+        free(b64);
+        return ESP_ERR_NO_MEM;
+    }
+    cJSON_AddNumberToObject(body, "faceCount", face_count);
+    cJSON_AddNumberToObject(body, "score", (double)score);
+    cJSON_AddNumberToObject(body, "boxX", box_x);
+    cJSON_AddNumberToObject(body, "boxY", box_y);
+    cJSON_AddNumberToObject(body, "boxW", box_w);
+    cJSON_AddNumberToObject(body, "boxH", box_h);
+    cJSON_AddStringToObject(body, "imageBase64", (const char *)b64);
+    free(b64);
+    cJSON_AddStringToObject(body, "mimeType", "image/jpeg");
+
+    char *req_body = cJSON_PrintUnformatted(body);
+    cJSON_Delete(body);
+    if (!req_body) {
+        return ESP_ERR_NO_MEM;
+    }
+
+    char url[192];
+    snprintf(url, sizeof(url), "%s/robots/face-event", cfg->backend_base_url);
+
+    const size_t resp_cap = 16 * 1024;
+    psram_http_resp_t resp_buf = {
+        .buf = heap_caps_calloc(1, resp_cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT),
+        .len = 0,
+        .cap = resp_cap,
+        .overflow = false,
+    };
+    if (!resp_buf.buf) {
+        free(req_body);
+        return ESP_ERR_NO_MEM;
+    }
+
+    esp_http_client_config_t http_cfg = {
+        .url = url,
+        .method = HTTP_METHOD_POST,
+        .timeout_ms = 20000,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+        .disable_auto_redirect = true,
+        .event_handler = http_event_handler,
+        .user_data = &resp_buf,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&http_cfg);
+    esp_http_client_set_header(client, "Content-Type", "application/json");
+    esp_http_client_set_header(client, "X-Device-Token", cfg->device_token);
+    esp_http_client_set_post_field(client, req_body, (int)strlen(req_body));
+
+    esp_err_t err = esp_http_client_perform(client);
+    int status = esp_http_client_get_status_code(client);
+    free(req_body);
+    esp_http_client_cleanup(client);
+
+    if (err != ESP_OK || (status != 200 && status != 201) || resp_buf.overflow || resp_buf.len == 0) {
+        ESP_LOGW(TAG, "Face event failed (err=%d status=%d body=%.160s)",
+                 (int)err, status, (resp_buf.buf && resp_buf.len > 0) ? resp_buf.buf : "");
+        free(resp_buf.buf);
+        return ESP_FAIL;
+    }
+
+    cJSON *resp = cJSON_Parse(resp_buf.buf);
+    free(resp_buf.buf);
+    if (!resp) {
+        return ESP_FAIL;
+    }
+
+    const cJSON *names = cJSON_GetObjectItem(resp, "recognizedNames");
+    const cJSON *summary = cJSON_GetObjectItem(resp, "summary");
+    if (cJSON_IsArray(names) && cJSON_GetArraySize(names) > 0) {
+        const cJSON *first = cJSON_GetArrayItem(names, 0);
+        if (cJSON_IsString(first) && first->valuestring && first->valuestring[0] != '\0') {
+            if (out_recognized_name && out_name_len > 0) {
+                snprintf(out_recognized_name, out_name_len, "%s", first->valuestring);
+            }
+            ESP_LOGI(TAG, "FACE_EVENT recognized=%s summary=%s",
+                     first->valuestring,
+                     cJSON_IsString(summary) ? summary->valuestring : "-");
+            cJSON_Delete(resp);
+            return ESP_OK;
+        }
+    }
+
+    ESP_LOGI(TAG, "FACE_EVENT recognized=Unknown summary=%s",
+             cJSON_IsString(summary) ? summary->valuestring : "-");
+    cJSON_Delete(resp);
+    return ESP_OK;
+}
+
 void nova_diag_log_resources(const char *phase_label) {
     size_t int_free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
     size_t int_min = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);

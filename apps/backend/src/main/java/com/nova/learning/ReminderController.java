@@ -6,6 +6,7 @@ import com.nova.learning.LearningDtos.ReminderListResponse;
 import com.nova.learning.LearningDtos.UpdateReminderRequest;
 import com.nova.security.CurrentUser;
 import jakarta.validation.Valid;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -61,5 +62,14 @@ public class ReminderController {
     public void deleteReminder(Authentication authentication, @PathVariable UUID reminderId) {
         CurrentUser user = CurrentUser.from(authentication);
         learningService.deleteReminder(user.tenantId(), user.userId(), reminderId);
+    }
+
+    @PostMapping("/{reminderId}/notify")
+    public Map<String, Integer> notifyRobot(
+            Authentication authentication, @PathVariable UUID reminderId) {
+        CurrentUser user = CurrentUser.from(authentication);
+        int notified =
+                learningService.notifyReminderToRobot(user.tenantId(), user.userId(), reminderId);
+        return Map.of("notifiedRobots", notified);
     }
 }

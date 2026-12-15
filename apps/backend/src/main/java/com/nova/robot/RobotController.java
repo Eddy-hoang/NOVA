@@ -10,6 +10,8 @@ import com.nova.robot.RobotService.RobotAuthContext;
 import com.nova.robot.RobotService.RobotDto;
 import com.nova.robot.RobotService.RobotProvisionResponse;
 import com.nova.security.CurrentUser;
+import com.nova.vision.VisionDtos.FaceEventDto;
+import com.nova.vision.VisionDtos.RobotFaceEventRequest;
 import com.nova.vision.VisionDtos.RobotVisionAnalyzeRequest;
 import com.nova.vision.VisionDtos.RobotVisionAnalyzeResponse;
 import com.nova.vision.VisionService;
@@ -129,6 +131,25 @@ public class RobotController {
                                                 "unauthorized",
                                                 "Valid X-Device-Token header is required."));
         return visionService.analyzeForRobot(authCtx.tenantId(), authCtx.robotId(), req);
+    }
+
+    @PostMapping("/face-event")
+    @ResponseStatus(HttpStatus.CREATED)
+    public FaceEventDto robotFaceEvent(
+            @RequestHeader(value = "X-Device-Token", required = false) String deviceToken,
+            @Valid @RequestBody RobotFaceEventRequest req) {
+        RobotAuthContext authCtx =
+                robotService
+                        .authenticateDeviceToken(deviceToken)
+                        .orElseThrow(
+                                () ->
+                                        new ApiException(
+                                                HttpStatus.UNAUTHORIZED,
+                                                "ROBOT_UNAUTHORIZED",
+                                                "Unauthorized Robot",
+                                                "unauthorized",
+                                                "Valid X-Device-Token header is required."));
+        return visionService.recordRobotFaceEvent(authCtx.tenantId(), authCtx.robotId(), req);
     }
 
     @PatchMapping("/{robotId}/settings")

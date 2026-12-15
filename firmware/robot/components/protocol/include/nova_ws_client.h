@@ -22,6 +22,15 @@ typedef bool (*nova_ws_command_cb_t)(const char *command_id,
                                      int value,
                                      void *user_ctx);
 
+/**
+ * Optional callback invoked for structured JSON push commands such as
+ * SHOW_POMODORO and NOTIFY with serialized parameters JSON object.
+ */
+typedef bool (*nova_ws_rich_command_cb_t)(const char *command_id,
+                                          const char *action,
+                                          const char *params_json,
+                                          void *user_ctx);
+
 /** Callback invoked when WebSocket online/offline state changes. */
 typedef void (*nova_ws_conn_cb_t)(bool connected, void *user_ctx);
 
@@ -41,6 +50,7 @@ typedef struct {
     uint32_t task_stack_size;                /* FreeRTOS RX/heartbeat task stack size in bytes (0 => 6144 default) */
     UBaseType_t task_priority;               /* FreeRTOS task priority (0 => 4 default) */
     nova_ws_command_cb_t command_cb;         /* Handler for SET_VOLUME / SET_BRIGHTNESS commands */
+    nova_ws_rich_command_cb_t rich_command_cb; /* Handler for SHOW_POMODORO / NOTIFY commands */
     nova_ws_conn_cb_t conn_cb;               /* Optional online/offline state callback */
     nova_ws_state_provider_cb_t state_cb;    /* Optional state provider for periodic heartbeats */
     nova_ws_network_ready_cb_t net_ready_cb; /* Optional network check (defaults to nova_wifi_is_connected) */

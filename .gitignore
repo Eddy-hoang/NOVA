@@ -100,3 +100,7 @@ logs/
 playwright-report/
 test-results/
 coverage/
+
+# === Vision & Face Local Storage ===
+data/
+apps/backend/data/

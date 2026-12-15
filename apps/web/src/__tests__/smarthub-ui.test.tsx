@@ -121,11 +121,15 @@ describe("Smart Home Hub UI", () => {
     const user = userEvent.setup();
     renderAt("/app/smart-home");
 
-    expect(await screen.findByText("Bedroom")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Bedroom" }),
+    ).toBeInTheDocument();
     await user.type(screen.getByLabelText("Room name"), "Kitchen");
     await user.click(screen.getByRole("button", { name: /add room/i }));
     await waitFor(() => expect(created).toEqual([{ name: "Kitchen" }]));
-    expect(await screen.findByText("Kitchen")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Kitchen" }),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /delete room bedroom/i }));
     await waitFor(() => expect(deleted).toEqual(["r1"]));
@@ -231,6 +235,124 @@ describe("Smart Home Hub UI", () => {
     await user.click(screen.getByRole("button", { name: /run evening lights now/i }));
     const runs = await screen.findByTestId("runs-a1");
     expect(await within(runs).findByText("SKIPPED_COOLDOWN")).toBeInTheDocument();
+  });
+
+  it("assigns a device to a room, edits a scene, and edits an automation rule", async () => {
+    const devicePatches: unknown[] = [];
+    const sceneUpdates: unknown[] = [];
+    const rulePatches: unknown[] = [];
+    let currentRoomName: string | null = "Study";
+    let sceneName = "Study mode";
+    let ruleName = "Evening lights";
+
+    mockApi((url, method, body) => {
+      if (url.endsWith("/rooms") && method === "GET") {
+        return jsonResponse({
+          items: [{ id: "r1", name: "Bedroom", createdAt: "2026-12-11T00:00:00Z" }],
+        });
+      }
+      if (url.includes("/devices?") && method === "GET") {
+        return jsonResponse({
+          ...DEVICES,
+          items: [{ ...DEVICES.items[0], roomName: currentRoomName }],
+        });
+      }
+      if (url.endsWith("/devices/dev-1") && method === "PATCH") {
+        devicePatches.push(body);
+        currentRoomName = body.roomName ?? null;
+        return jsonResponse({ ...DEVICES.items[0], roomName: currentRoomName });
+      }
+      if (url.endsWith("/scenes") && method === "GET") {
+        return jsonResponse({
+          items: [
+            {
+              id: "s1",
+              name: sceneName,
+              description: "Focus",
+              actions: [{ deviceId: "dev-1", action: "TURN_ON" }],
+              createdAt: "2026-12-11T00:00:00Z",
+              updatedAt: "2026-12-11T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.endsWith("/scenes/s1") && method === "PUT") {
+        sceneUpdates.push(body);
+        sceneName = body.name;
+        return jsonResponse({
+          id: "s1",
+          name: sceneName,
+          description: body.description ?? null,
+          actions: body.actions,
+          createdAt: "2026-12-11T00:00:00Z",
+          updatedAt: "2026-12-11T00:01:00Z",
+        });
+      }
+      if (url.endsWith("/automations") && method === "GET") {
+        return jsonResponse({
+          items: [
+            {
+              id: "a1",
+              name: ruleName,
+              triggerType: "MANUAL",
+              triggerConfig: null,
+              condition: null,
+              action: { type: "IOT_COMMAND", deviceId: "dev-1", action: "TURN_ON" },
+              enabled: true,
+              cooldownSeconds: 60,
+              lastTriggeredAt: null,
+              createdAt: "2026-12-11T00:00:00Z",
+              updatedAt: "2026-12-11T00:00:00Z",
+            },
+          ],
+        });
+      }
+      if (url.endsWith("/automations/a1") && method === "PATCH") {
+        rulePatches.push(body);
+        if (body.name) ruleName = body.name;
+        return jsonResponse({
+          id: "a1",
+          name: ruleName,
+          triggerType: "MANUAL",
+          triggerConfig: null,
+          condition: null,
+          action: { type: "IOT_COMMAND", deviceId: "dev-1", action: "TURN_ON" },
+          enabled: true,
+          cooldownSeconds: 60,
+          lastTriggeredAt: null,
+          createdAt: "2026-12-11T00:00:00Z",
+          updatedAt: "2026-12-11T00:01:00Z",
+        });
+      }
+      return undefined;
+    });
+
+    const user = userEvent.setup();
+    renderAt("/app/smart-home");
+
+    const roomSelect = await screen.findByLabelText(/assign room for study lamp/i);
+    await user.selectOptions(roomSelect, "Bedroom");
+    await waitFor(() =>
+      expect(devicePatches).toEqual([{ name: "Study Lamp", roomName: "Bedroom" }]),
+    );
+
+    await user.click(await screen.findByRole("tab", { name: /scenes/i }));
+    await user.click(await screen.findByRole("button", { name: /edit scene study mode/i }));
+    const sceneInput = screen.getByLabelText("Scene name");
+    await user.clear(sceneInput);
+    await user.type(sceneInput, "Deep Focus");
+    await user.click(screen.getByRole("button", { name: /save scene/i }));
+    await waitFor(() => expect(sceneUpdates).toHaveLength(1));
+    expect(await screen.findByText("Deep Focus")).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("tab", { name: /automations/i }));
+    await user.click(await screen.findByRole("button", { name: /edit rule evening lights/i }));
+    const ruleInput = screen.getByLabelText("Rule name");
+    await user.clear(ruleInput);
+    await user.type(ruleInput, "Night lights");
+    await user.click(screen.getByRole("button", { name: /save rule/i }));
+    await waitFor(() => expect(rulePatches).toHaveLength(1));
+    expect(await screen.findByText("Night lights")).toBeInTheDocument();
   });
 });
 

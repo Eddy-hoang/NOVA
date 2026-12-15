@@ -19,6 +19,7 @@ import { RobotsPage } from "@/pages/RobotsPage";
 import { SettingsPage } from "@/pages/SettingsPage";
 import { SmartHubPage } from "@/pages/SmartHubPage";
 import { StudyPage } from "@/pages/StudyPage";
+import { VisionPage } from "@/pages/VisionPage";
 
 const DigitalTwinPage = lazy(async () => ({ default: (await import("@/pages/DigitalTwinPage")).DigitalTwinPage }));
 
@@ -58,6 +59,7 @@ export function AppRoutes() {
         <Route path="reminders" element={<RemindersPage />} />
         <Route path="study" element={<StudyPage />} />
         <Route path="knowledge" element={<KnowledgePage />} />
+        <Route path="vision" element={<VisionPage />} />
         <Route path="learning" element={<LearningHubPage />} />
         <Route path="digital-twin" element={<Suspense fallback={<p role="status">Loading Digital Twin...</p>}><DigitalTwinPage /></Suspense>} />
         <Route path="settings" element={<SettingsPage />} />

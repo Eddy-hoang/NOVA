@@ -23,3 +23,39 @@ class VisionAnalyzeResponse(BaseModel):
     model: str
     simulated: bool
     latencyMs: int
+
+
+class EnrolledFaceRef(BaseModel):
+    profileId: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=100)
+    imageBase64: str = Field(min_length=1)
+    mimeType: Literal["image/jpeg", "image/png", "image/webp"]
+
+
+class FaceAnalyzeRequest(BaseModel):
+    tenantId: str = Field(min_length=1, max_length=128)
+    imageBase64: str = Field(min_length=1)
+    mimeType: Literal["image/jpeg", "image/png", "image/webp"]
+    enrolledFaces: list[EnrolledFaceRef] = Field(default_factory=list, max_length=8)
+
+
+class DetectedFaceBox(BaseModel):
+    x: float
+    y: float
+    w: float
+    h: float
+    score: float
+    matchedProfileId: str | None = None
+    matchedName: str | None = None
+    confidence: float | None = None
+    expression: str | None = None
+
+
+class FaceAnalyzeResponse(BaseModel):
+    faceCount: int
+    faces: list[DetectedFaceBox]
+    summary: str
+    provider: str
+    model: str
+    simulated: bool
+    latencyMs: int

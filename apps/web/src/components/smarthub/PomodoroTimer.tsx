@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import { CheckCircle2, Pause, Play, Square, Timer, XCircle } from "lucide-react";
+import { Bot, CheckCircle2, Pause, Play, Square, Timer, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -89,6 +89,18 @@ export function PomodoroTimer() {
         title: s.status === "COMPLETED" ? "Session completed" : "Session cancelled",
         description: `${Math.round(s.completedFocusSeconds / 60)} focus minute(s) recorded.`,
         tone: s.status === "COMPLETED" ? "success" : "info",
+      });
+    },
+  });
+  const syncRobot = useMutation({
+    mutationFn: (id: string) => pomodoroApi.syncRobot(id),
+    onSuccess: (res) => {
+      pushToast({
+        title:
+          res.syncedRobots > 0
+            ? `Countdown synced to ${res.syncedRobots} online robot(s)`
+            : "No online robot connected",
+        tone: res.syncedRobots > 0 ? "success" : "warning",
       });
     },
   });
@@ -204,6 +216,15 @@ export function PomodoroTimer() {
                   onClick={() => stop.mutate({ id: active.id, completed: false })}
                 >
                   Cancel
+                </Button>
+                <Button
+                  variant="outline"
+                  aria-label="Sync countdown to robot LED"
+                  disabled={syncRobot.isPending}
+                  onClick={() => syncRobot.mutate(active.id)}
+                >
+                  <Bot className="h-4 w-4" />
+                  Sync Robot LED
                 </Button>
               </div>
             </div>

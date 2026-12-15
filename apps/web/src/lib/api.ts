@@ -212,6 +212,40 @@ export async function apiRequest<T>(
   return (await response.json()) as T;
 }
 
+export async function fetchAuthorizedBlobUrl(
+  pathOrUrl: string,
+  signal?: AbortSignal,
+  _retried = false
+): Promise<string> {
+  const normalizedPath = pathOrUrl.startsWith("/api/v1")
+    ? pathOrUrl.slice("/api/v1".length)
+    : pathOrUrl;
+  const headers: Record<string, string> = {};
+  const token = tokenBridge?.getAccessToken();
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${API_BASE}${normalizedPath}`, {
+    method: "GET",
+    headers,
+    signal,
+  });
+
+  if (response.status === 401 && !_retried) {
+    const refreshed = await attemptTokenRefresh();
+    if (refreshed?.accessToken) {
+      return fetchAuthorizedBlobUrl(pathOrUrl, signal, true);
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(`Image fetch failed (${response.status})`);
+  }
+  const blob = await response.blob();
+  return URL.createObjectURL(blob);
+}
+
 export const healthApi = {
   getHealth: () => apiRequest<HealthResponse>("/health", { auth: false }),
 };

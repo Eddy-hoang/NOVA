@@ -114,6 +114,21 @@ void nova_emotion_get_state(nova_emotion_state_t *out_state);
 /** Atomically overwrite emotion state snapshot. */
 void nova_emotion_set_state(const nova_emotion_state_t *state);
 
+/** Set or update the Pomodoro countdown overlay rendered on the LCD. */
+void nova_emotion_set_pomodoro(bool active,
+                               bool paused,
+                               uint32_t remaining_seconds,
+                               uint32_t total_seconds,
+                               const char *topic);
+
+/** Display a temporary notification banner on the LCD (auto-expires after duration_ms). */
+void nova_emotion_set_notification(const char *kind,
+                                   const char *title,
+                                   uint32_t duration_ms);
+
+/** Immediately dismiss any active notification banner. */
+void nova_emotion_clear_notification(void);
+
 /**
  * Render a complete RGB565 frame for the given emotion state.
  *

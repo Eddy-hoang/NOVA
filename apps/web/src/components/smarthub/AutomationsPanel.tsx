@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { History, Play, Plus, Power, PowerOff, Trash2, Workflow } from "lucide-react";
+import { useMemo, useState, type FormEvent } from "react";
+import {
+  History,
+  Pencil,
+  Play,
+  Plus,
+  Power,
+  PowerOff,
+  Trash2,
+  Workflow,
+} from "lucide-react";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import {
@@ -37,6 +46,13 @@ const TRIGGERS: AutomationTriggerType[] = [
 ];
 
 type ActionKind = AutomationAction["type"];
+type StatusFilter = "all" | "enabled" | "paused";
+
+export interface ActionLookups {
+  deviceNames?: Map<string, string>;
+  sceneNames?: Map<string, string>;
+  ruleNames?: Map<string, string>;
+}
 
 export function runStatusVariant(status: AutomationRunStatus): BadgeVariant {
   switch (status) {
@@ -54,14 +70,26 @@ export function runStatusVariant(status: AutomationRunStatus): BadgeVariant {
   }
 }
 
-export function describeAction(action: AutomationAction): string {
+export function describeAction(
+  action: AutomationAction,
+  lookups?: ActionLookups,
+): string {
   switch (action.type) {
-    case "IOT_COMMAND":
-      return `IOT_COMMAND ${action.action} → ${action.deviceId.slice(0, 8)}`;
-    case "EXECUTE_SCENE":
-      return `EXECUTE_SCENE ${action.sceneId.slice(0, 8)}`;
-    case "TRIGGER_AUTOMATION":
-      return `TRIGGER_AUTOMATION ${action.ruleId.slice(0, 8)}`;
+    case "IOT_COMMAND": {
+      const target =
+        lookups?.deviceNames?.get(action.deviceId) ?? action.deviceId.slice(0, 8);
+      return `IOT_COMMAND ${action.action} → ${target}`;
+    }
+    case "EXECUTE_SCENE": {
+      const target =
+        lookups?.sceneNames?.get(action.sceneId) ?? action.sceneId.slice(0, 8);
+      return `EXECUTE_SCENE ${target}`;
+    }
+    case "TRIGGER_AUTOMATION": {
+      const target =
+        lookups?.ruleNames?.get(action.ruleId) ?? action.ruleId.slice(0, 8);
+      return `TRIGGER_AUTOMATION ${target}`;
+    }
   }
 }
 
@@ -104,12 +132,17 @@ function RunHistory({ ruleId }: { ruleId: string }) {
 export function AutomationsPanel() {
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
-  const [createOpen, setCreateOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   const [name, setName] = useState("");
   const [triggerType, setTriggerType] = useState<AutomationTriggerType>("MANUAL");
   const [cooldown, setCooldown] = useState("60");
+  const [scheduleCron, setScheduleCron] = useState("0 19 * * *");
+  const [metricName, setMetricName] = useState("temperature");
+  const [metricThreshold, setMetricThreshold] = useState("30");
   const [actionKind, setActionKind] = useState<ActionKind>("IOT_COMMAND");
   const [deviceId, setDeviceId] = useState("");
   const [deviceAction, setDeviceAction] = useState<DeviceCommandAction>("TURN_ON");
@@ -130,6 +163,21 @@ export function AutomationsPanel() {
   const devices = devicesQuery.data?.items ?? [];
   const scenes = scenesQuery.data?.items ?? [];
 
+  const lookups = useMemo<ActionLookups>(
+    () => ({
+      deviceNames: new Map(devices.map((d) => [d.id, d.name])),
+      sceneNames: new Map(scenes.map((s) => [s.id, s.name])),
+      ruleNames: new Map(rules.map((r) => [r.id, r.name])),
+    }),
+    [devices, rules, scenes],
+  );
+
+  const filteredRules = useMemo(() => {
+    if (statusFilter === "enabled") return rules.filter((r) => r.enabled);
+    if (statusFilter === "paused") return rules.filter((r) => !r.enabled);
+    return rules;
+  }, [rules, statusFilter]);
+
   function buildAction(): AutomationAction | null {
     if (actionKind === "IOT_COMMAND") {
       const id = deviceId || devices[0]?.id;
@@ -143,25 +191,49 @@ export function AutomationsPanel() {
     return id ? { type: "TRIGGER_AUTOMATION", ruleId: id } : null;
   }
 
+  function buildTriggerConfig(): Record<string, unknown> | undefined {
+    if (triggerType === "SCHEDULE" && scheduleCron.trim()) {
+      return { cron: scheduleCron.trim() };
+    }
+    if (triggerType === "TELEMETRY_THRESHOLD") {
+      const val = Number.parseFloat(metricThreshold);
+      return {
+        metric: metricName.trim() || "temperature",
+        operator: ">",
+        threshold: Number.isFinite(val) ? val : 30,
+      };
+    }
+    return undefined;
+  }
+
   const action = buildAction();
 
-  const createRule = useMutation({
+  const saveRule = useMutation({
     mutationFn: () => {
       const act = buildAction();
       if (!act) throw new Error("Select a valid action target.");
-      return automationsApi.create({
+      const payload = {
         name: name.trim(),
         triggerType,
+        triggerConfig: buildTriggerConfig(),
         action: act,
-        enabled: true,
         cooldownSeconds: Math.max(0, Number.parseInt(cooldown, 10) || 0),
-      });
+      };
+      return editingRuleId
+        ? automationsApi.update(editingRuleId, payload)
+        : automationsApi.create({ ...payload, enabled: true });
     },
     onSuccess: (rule) => {
       void queryClient.invalidateQueries({ queryKey: ["automations"] });
-      setCreateOpen(false);
+      setDialogOpen(false);
+      setEditingRuleId(null);
       setName("");
-      pushToast({ title: `Rule "${rule.name}" created`, tone: "success" });
+      pushToast({
+        title: editingRuleId
+          ? `Rule "${rule.name}" updated`
+          : `Rule "${rule.name}" created`,
+        tone: "success",
+      });
     },
   });
 
@@ -206,45 +278,115 @@ export function AutomationsPanel() {
     },
   });
 
+  function openCreate() {
+    setEditingRuleId(null);
+    setName("");
+    setTriggerType("MANUAL");
+    setCooldown("60");
+    setScheduleCron("0 19 * * *");
+    setMetricName("temperature");
+    setMetricThreshold("30");
+    setActionKind("IOT_COMMAND");
+    setDeviceId("");
+    setDeviceAction("TURN_ON");
+    setSceneId("");
+    setTargetRuleId("");
+    setDialogOpen(true);
+  }
+
+  function openEdit(rule: AutomationRuleDto) {
+    setEditingRuleId(rule.id);
+    setName(rule.name);
+    setTriggerType(rule.triggerType);
+    setCooldown(String(rule.cooldownSeconds));
+    const cfg = rule.triggerConfig ?? {};
+    setScheduleCron(typeof cfg.cron === "string" ? cfg.cron : "0 19 * * *");
+    setMetricName(typeof cfg.metric === "string" ? cfg.metric : "temperature");
+    setMetricThreshold(
+      typeof cfg.threshold === "number" ? String(cfg.threshold) : "30",
+    );
+    setActionKind(rule.action.type);
+    if (rule.action.type === "IOT_COMMAND") {
+      setDeviceId(rule.action.deviceId);
+      setDeviceAction(rule.action.action);
+    } else if (rule.action.type === "EXECUTE_SCENE") {
+      setSceneId(rule.action.sceneId);
+    } else {
+      setTargetRuleId(rule.action.ruleId);
+    }
+    setDialogOpen(true);
+  }
+
   function onSubmit(ev: FormEvent) {
     ev.preventDefault();
     if (name.trim().length < 2 || !action) return;
-    createRule.mutate();
+    saveRule.mutate();
   }
 
   const error =
     rulesQuery.error ??
-    createRule.error ??
+    saveRule.error ??
     toggleRule.error ??
     deleteRule.error ??
     runRule.error;
 
+  const enabledCount = rules.filter((r) => r.enabled).length;
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
           Rules run server-side with cooldown and anti-loop guards (max depth 3).
         </p>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
-          New Rule
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-1">
+            <Button
+              size="sm"
+              variant={statusFilter === "all" ? "default" : "outline"}
+              onClick={() => setStatusFilter("all")}
+            >
+              All ({rules.length})
+            </Button>
+            <Button
+              size="sm"
+              variant={statusFilter === "enabled" ? "default" : "outline"}
+              onClick={() => setStatusFilter("enabled")}
+            >
+              Enabled ({enabledCount})
+            </Button>
+            <Button
+              size="sm"
+              variant={statusFilter === "paused" ? "default" : "outline"}
+              onClick={() => setStatusFilter("paused")}
+            >
+              Paused ({rules.length - enabledCount})
+            </Button>
+          </div>
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            New Rule
+          </Button>
+        </div>
       </div>
 
       {error ? <ProblemAlert error={error} /> : null}
 
       {rulesQuery.isLoading ? (
         <Skeleton className="h-32 w-full" />
-      ) : rules.length === 0 ? (
+      ) : filteredRules.length === 0 ? (
         <Card className="border-dashed">
           <CardContent className="flex flex-col items-center gap-2 p-8 text-center">
             <Workflow className="h-7 w-7 text-muted-foreground" />
-            <p className="text-sm font-medium">No automation rules yet</p>
+            <p className="text-sm font-medium">
+              {rules.length === 0
+                ? "No automation rules yet"
+                : "No rules match this filter"}
+            </p>
           </CardContent>
         </Card>
       ) : (
         <div className="space-y-4">
-          {rules.map((rule) => (
+          {filteredRules.map((rule) => (
             <Card key={rule.id}>
               <CardHeader className="pb-3">
                 <div className="flex items-start justify-between gap-2">
@@ -252,7 +394,7 @@ export function AutomationsPanel() {
                     <CardTitle className="text-sm">{rule.name}</CardTitle>
                     <CardDescription>
                       {rule.triggerType} · cooldown {rule.cooldownSeconds}s ·{" "}
-                      {describeAction(rule.action)}
+                      {describeAction(rule.action, lookups)}
                     </CardDescription>
                   </div>
                   <Badge variant={rule.enabled ? "success" : "secondary"}>
@@ -291,6 +433,15 @@ export function AutomationsPanel() {
                   <Button
                     size="sm"
                     variant="outline"
+                    aria-label={`Edit rule ${rule.name}`}
+                    onClick={() => openEdit(rule)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
                     aria-label={`History for ${rule.name}`}
                     onClick={() =>
                       setExpanded((cur) => (cur === rule.id ? null : rule.id))
@@ -318,9 +469,12 @@ export function AutomationsPanel() {
       )}
 
       <Dialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        title="Create Automation Rule"
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          setDialogOpen(open);
+          if (!open) setEditingRuleId(null);
+        }}
+        title={editingRuleId ? "Edit Automation Rule" : "Create Automation Rule"}
         description="Pick a trigger and one action. Self-referencing rules are rejected."
       >
         <form onSubmit={onSubmit} noValidate className="space-y-4">
@@ -368,6 +522,48 @@ export function AutomationsPanel() {
               />
             </div>
           </div>
+
+          {triggerType === "SCHEDULE" ? (
+            <div className="space-y-1.5">
+              <label htmlFor="rule-cron" className="text-sm font-medium">
+                Schedule cron
+              </label>
+              <Input
+                id="rule-cron"
+                value={scheduleCron}
+                placeholder="0 19 * * *"
+                onChange={(e) => setScheduleCron(e.target.value)}
+              />
+            </div>
+          ) : null}
+
+          {triggerType === "TELEMETRY_THRESHOLD" ? (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <label htmlFor="rule-metric" className="text-sm font-medium">
+                  Metric
+                </label>
+                <Input
+                  id="rule-metric"
+                  value={metricName}
+                  placeholder="temperature"
+                  onChange={(e) => setMetricName(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="rule-threshold" className="text-sm font-medium">
+                  Threshold (&gt;)
+                </label>
+                <Input
+                  id="rule-threshold"
+                  type="number"
+                  value={metricThreshold}
+                  onChange={(e) => setMetricThreshold(e.target.value)}
+                />
+              </div>
+            </div>
+          ) : null}
+
           <div className="space-y-1.5">
             <label htmlFor="rule-action-kind" className="text-sm font-medium">
               Action type
@@ -448,15 +644,19 @@ export function AutomationsPanel() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setCreateOpen(false)}
+              onClick={() => setDialogOpen(false)}
             >
               Cancel
             </Button>
             <Button
               type="submit"
-              disabled={createRule.isPending || name.trim().length < 2 || !action}
+              disabled={saveRule.isPending || name.trim().length < 2 || !action}
             >
-              {createRule.isPending ? "Creating..." : "Create Rule"}
+              {saveRule.isPending
+                ? "Saving..."
+                : editingRuleId
+                  ? "Save Rule"
+                  : "Create Rule"}
             </Button>
           </div>
         </form>

@@ -87,6 +87,18 @@ export function RemindersPage() {
     mutationFn: (id: string) => remindersApi.remove(id),
     onSuccess: refresh,
   });
+  const notifyRobot = useMutation({
+    mutationFn: (id: string) => remindersApi.notifyRobot(id),
+    onSuccess: (res) => {
+      pushToast({
+        title:
+          res.notifiedRobots > 0
+            ? `Notified ${res.notifiedRobots} online robot(s)`
+            : "No online robot connected",
+        tone: res.notifiedRobots > 0 ? "success" : "warning",
+      });
+    },
+  });
 
   function onSubmit(ev: FormEvent) {
     ev.preventDefault();
@@ -95,7 +107,12 @@ export function RemindersPage() {
   }
 
   const error =
-    remindersQuery.error ?? create.error ?? complete.error ?? cancel.error ?? remove.error;
+    remindersQuery.error ??
+    create.error ??
+    complete.error ??
+    cancel.error ??
+    remove.error ??
+    notifyRobot.error;
 
   return (
     <div className="space-y-6">
@@ -207,6 +224,16 @@ export function RemindersPage() {
                   <div className="flex gap-2">
                     {r.status === "PENDING" ? (
                       <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          aria-label={`Notify robot for ${r.title}`}
+                          disabled={notifyRobot.isPending}
+                          onClick={() => notifyRobot.mutate(r.id)}
+                        >
+                          <BellRing className="h-3.5 w-3.5" />
+                          Notify Robot
+                        </Button>
                         <Button
                           size="sm"
                           aria-label={`Complete ${r.title}`}

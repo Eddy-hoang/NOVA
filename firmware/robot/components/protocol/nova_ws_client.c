@@ -66,6 +66,7 @@ typedef struct {
     uint32_t heartbeat_interval_ms;
     uint32_t connect_timeout_ms;
     nova_ws_command_cb_t command_cb;
+    nova_ws_rich_command_cb_t rich_command_cb;
     nova_ws_conn_cb_t conn_cb;
     nova_ws_state_provider_cb_t state_cb;
     nova_ws_network_ready_cb_t net_ready_cb;
@@ -771,6 +772,21 @@ static void ws_handle_text_message(const char *json_str, size_t len) {
         param_key = "volume";
     } else if (strcmp(action, "SET_BRIGHTNESS") == 0) {
         param_key = "brightness";
+    } else if (s_cfg.rich_command_cb &&
+               (strcmp(action, "SHOW_POMODORO") == 0 || strcmp(action, "NOTIFY") == 0)) {
+        const cJSON *params = cJSON_GetObjectItemCaseSensitive(root, "parameters");
+        char *params_str = cJSON_IsObject(params) ? cJSON_PrintUnformatted(params) : NULL;
+        const char *payload = params_str ? params_str : "{}";
+        bool ok = s_cfg.rich_command_cb(command_id, action, payload, s_cfg.user_ctx);
+        if (params_str) {
+            cJSON_free(params_str);
+        }
+        cJSON_Delete(root);
+        const char *ack_status = ok ? "SUCCESS" : "FAILED";
+        esp_err_t ack_err = nova_ws_send_ack(command_id, ack_status);
+        ESP_LOGI(TAG, "Rich command %s action=%s -> ACK %s (send=%s)",
+                 command_id, action, ack_status, esp_err_to_name(ack_err));
+        return;
     } else {
         ESP_LOGW(TAG, "Unsupported command action '%s' (commandId=%s) -> REJECTED", action, command_id);
         nova_ws_send_ack(command_id, "REJECTED");
@@ -1106,6 +1122,7 @@ esp_err_t nova_ws_client_start(const nova_ws_client_config_t *config) {
     s_cfg.heartbeat_interval_ms = config->heartbeat_interval_ms > 0 ? config->heartbeat_interval_ms : NOVA_WS_DEFAULT_HB_MS;
     s_cfg.connect_timeout_ms = config->connect_timeout_ms > 0 ? config->connect_timeout_ms : NOVA_WS_DEFAULT_TIMEOUT_MS;
     s_cfg.command_cb = config->command_cb;
+    s_cfg.rich_command_cb = config->rich_command_cb;
     s_cfg.conn_cb = config->conn_cb;
     s_cfg.state_cb = config->state_cb;
     s_cfg.net_ready_cb = config->net_ready_cb;

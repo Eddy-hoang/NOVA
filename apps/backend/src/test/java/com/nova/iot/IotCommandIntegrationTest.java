@@ -275,4 +275,40 @@ class IotCommandIntegrationTest {
 
         assertThat(deviceRepository.findById(deviceId)).isEmpty();
     }
+
+    @Test
+    void staleOnlineIotDeviceReportsOfflineAndWatchdogPersistsCleanup() throws Exception {
+        UserTokens owner = register("iot-stale-owner@nova.local");
+
+        MvcResult createRes =
+                mockMvc.perform(
+                                post("/api/v1/devices")
+                                        .header("Authorization", "Bearer " + owner.accessToken())
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content(
+                                                "{\"deviceCode\":\"stale-lamp-01\",\"name\":\"Stale Lamp\",\"deviceType\":\"LIGHT\",\"roomName\":\"Study\"}"))
+                        .andExpect(status().isCreated())
+                        .andReturn();
+        UUID deviceId =
+                UUID.fromString(
+                        objectMapper
+                                .readTree(createRes.getResponse().getContentAsString())
+                                .get("id")
+                                .asText());
+
+        IotDevice stale = deviceRepository.findById(deviceId).orElseThrow();
+        stale.setConnectivityStatus("ONLINE");
+        stale.setLastSeenAt(Instant.now().minusSeconds(600));
+        deviceRepository.save(stale);
+
+        mockMvc.perform(
+                        get("/api/v1/devices/" + deviceId)
+                                .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.connectivityStatus").value("OFFLINE"));
+
+        iotDeviceService.evictStaleOnlineDevices();
+        assertThat(deviceRepository.findById(deviceId).orElseThrow().getConnectivityStatus())
+                .isEqualTo("OFFLINE");
+    }
 }

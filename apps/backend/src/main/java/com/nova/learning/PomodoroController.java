@@ -7,6 +7,7 @@ import com.nova.learning.LearningDtos.StartPomodoroRequest;
 import com.nova.learning.LearningDtos.StopPomodoroRequest;
 import com.nova.security.CurrentUser;
 import jakarta.validation.Valid;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -72,5 +73,14 @@ public class PomodoroController {
     public PomodoroStatsDto getStats(Authentication authentication) {
         CurrentUser user = CurrentUser.from(authentication);
         return learningService.getPomodoroStats(user.tenantId(), user.userId());
+    }
+
+    @PostMapping("/sessions/{sessionId}/sync-robot")
+    public Map<String, Integer> syncRobot(
+            Authentication authentication, @PathVariable UUID sessionId) {
+        CurrentUser user = CurrentUser.from(authentication);
+        int synced =
+                learningService.syncPomodoroToRobot(user.tenantId(), user.userId(), sessionId);
+        return Map.of("syncedRobots", synced);
     }
 }

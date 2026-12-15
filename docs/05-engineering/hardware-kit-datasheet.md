@@ -79,7 +79,7 @@
 - **Nguồn cảm biến:** `AVDD 2.7–3.0V (2.8V)`, `DOVDD 1.8V/2.8V`, `DVDD 1.5V ± 5%`.
 
 > [!NOTE]
-> **Lưu ý kiểm tra mã chip I2C trước khi bật driver camera:** Trên bản vẽ tiêu đề ghi `OV3660-21`, nhưng ô bảng thông số điện có dòng chữ in nhầm từ bản mẫu khác (`GC2145@1/5" 1600*1200@30fps`). Vì vậy trong firmware NOVA vẫn giữ `CONFIG_NOVA_CAMERA_VERIFIED=n` làm mặc định an toàn và cần đọc I2C SCCB chip ID thực tế (`0x3660` cho OV3660) khi kiểm nghiệm module camera.
+> **Trạng thái xác minh Camera (`2026-12-15`):** Trên bản vẽ tiêu đề ghi `OV3660-21`, trong khi ô bảng thông số điện có dòng chữ in nhầm từ bản mẫu khác (`GC2145@1/5"`). Thực tế trên mạch `COM11` đã bật `CONFIG_NOVA_CAMERA_VERIFIED=y` cùng `CONFIG_NOVA_EDGE_VISION_ENABLE=y` (`espressif/esp-who`), chụp ảnh JPEG và gửi phân tích Vision/Face thành công tới `/api/v1/robots/vision-analyze`. Nếu dùng bo mới chưa kiểm chứng chân camera, vẫn nên tắt cờ này trước khi đo kiểm.
 
 ---
 
@@ -99,8 +99,22 @@ Tất cả các chân dưới đây **khớp 100%** với `#define` trong [nova_
 
 1. **Firmware (`firmware/robot/`):**
    - `nova_board_config.h`: Đã dùng đúng 100% bảng chân mục 7.
-   - `nova_display.c`: Khớp thông số **`ST7789` `240 × 240`** trên `SPI3_HOST` (nếu nhìn trên bo thật thấy màu hoặc xoay chưa đúng, chỉ cần bật/tắt `CONFIG_NOVA_LCD_INVERT_COLOR` / `CONFIG_NOVA_LCD_BGR_ORDER` / `SWAP_XY` trong `sdkconfig`).
+   - `sdkconfig` đang bật trên `COM11`: `CONFIG_NOVA_LCD_ENABLE_ST7789=y` (`240 × 240`, `CONFIG_NOVA_LCD_INVERT_COLOR=n`), `CONFIG_NOVA_PTT_GPIO_VERIFIED=y` (`GPIO0`), `CONFIG_NOVA_CAMERA_VERIFIED=y`, `CONFIG_NOVA_EDGE_VISION_ENABLE=y`.
+   - `nova_display.c` & `nova_emotion.c`: Hiển thị 9 biểu cảm động + lớp **Pomodoro Countdown (`MM:SS`)** và **Notification Banner** đồng bộ qua WebSocket (`SHOW_POMODORO`, `NOTIFY`).
    - `nova_audio_io.c`: Tự động chọn kênh mạnh hơn (`L_rms16 > R_rms16` → chọn đúng `L` khi `L/R=GND`), có lọc DC-offset & auto-gain cho chip MEMS thay thế INMP441.
    - Chế độ dùng pin: giữ âm lượng mặc định khoảng `60–75%` khi dùng pin 5V boost `450 mA` để tránh sụt áp.
 2. **Thiết kế vỏ 3D (`hardware/3d-models/`):**
    - Khi chuyển từ mô hình ý tưởng (`nova_robot.stl`) sang bản in lắp bo mạch thật, cần khoét/bố trí khoang dựa trên kích thước carrier **`41.1 × 77.2 mm`**, cửa sổ màn hình **`27.72 × 27.72 mm`** (module LCD `32.0 × 43.7 mm`), khoang loa tròn **`Ø30 mm`** và hốc pin `18650`/LiPo nếu sử dụng nguồn pin.
+
+---
+
+## 9. Node IoT Ngoại vi Đã Tích hợp (`ESP32-DevKitC WROOM-32`)
+
+Bên cạnh Robot `ESP32-S3`, hệ thống đã tích hợp một node IoT thực tế điều khiển 2 kênh relay qua cầu nối HTTP ↔ MQTT ([esp_http_bridge.py](../../scripts/esp_http_bridge.py)):
+
+| Thành phần | Thông số / Chân GPIO | Trạng thái |
+| :--- | :--- | :--- |
+| **Vi điều khiển** | `ESP32-DevKitC WROOM-32` (`MAC: D4:D4:DA:1A:A4:40`) | `PHYSICAL_VERIFIED` |
+| **Đèn học (`Den hoc`)** | Relay trên **`GPIO 27`** (mức kích `HIGH`), HTTP `/lamp/on`, `/lamp/off` | `PHYSICAL_VERIFIED` (`ACKNOWLEDGED`) |
+| **Quạt bàn (`Quat ban`)** | Relay trên **`GPIO 26`** (mức kích `HIGH`), HTTP `/fan/on`, `/fan/off` | `PHYSICAL_VERIFIED` (`ACKNOWLEDGED`) |
+| **Trạng thái & Cầu nối** | HTTP `/status` ↔ `scripts/esp_http_bridge.py` ↔ Mosquitto `127.0.0.1:1883` | `INTEGRATION_VERIFIED` |

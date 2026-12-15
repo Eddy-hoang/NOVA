@@ -7,7 +7,13 @@ import binascii
 
 from app.core.config import Settings
 from app.core.exceptions import ProblemException
-from app.schemas.vision import VisionAnalyzeRequest, VisionAnalyzeResponse
+from app.schemas.vision import (
+    DetectedFaceBox,
+    FaceAnalyzeRequest,
+    FaceAnalyzeResponse,
+    VisionAnalyzeRequest,
+    VisionAnalyzeResponse,
+)
 from app.vision.provider import GeminiVisionProvider, MockVisionProvider, VisionProvider
 
 _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -114,6 +120,49 @@ class VisionService:
         return VisionAnalyzeResponse(
             mode=req.mode,
             extractedText=result.extracted_text,
+            summary=result.summary,
+            provider=result.provider,
+            model=result.model,
+            simulated=result.simulated,
+            latencyMs=result.latency_ms,
+        )
+
+    async def analyze_faces(self, req: FaceAnalyzeRequest) -> FaceAnalyzeResponse:
+        image_bytes = decode_and_validate_image(
+            req.imageBase64,
+            req.mimeType,
+            max_bytes=self._settings.ai_max_image_bytes,
+        )
+        enrolled: list[tuple[str, str, bytes, str]] = []
+        for ref in req.enrolledFaces[:5]:
+            ref_bytes = decode_and_validate_image(
+                ref.imageBase64,
+                ref.mimeType,
+                max_bytes=self._settings.ai_max_image_bytes,
+            )
+            enrolled.append((ref.profileId, ref.name, ref_bytes, ref.mimeType))
+
+        result = await self._provider.analyze_faces(
+            image_bytes=image_bytes,
+            mime_type=req.mimeType,
+            enrolled_faces=enrolled,
+        )
+        return FaceAnalyzeResponse(
+            faceCount=len(result.faces),
+            faces=[
+                DetectedFaceBox(
+                    x=face.x,
+                    y=face.y,
+                    w=face.w,
+                    h=face.h,
+                    score=face.score,
+                    matchedProfileId=face.matched_profile_id,
+                    matchedName=face.matched_name,
+                    confidence=face.confidence,
+                    expression=face.expression,
+                )
+                for face in result.faces
+            ],
             summary=result.summary,
             provider=result.provider,
             model=result.model,
